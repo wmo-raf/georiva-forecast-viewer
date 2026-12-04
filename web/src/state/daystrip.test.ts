@@ -129,6 +129,35 @@ describe("naming one step", () => {
   });
 });
 
+describe("the strip in a zone other than UTC", () => {
+  const zone = "Africa/Nairobi";
+
+  it("groups steps by the zone's own days", () => {
+    // 21Z on the 3rd is midnight on the 4th in Nairobi.
+    const cells = dayCells(times, zone);
+    expect(cells.map((c) => c.steps)).toEqual([[0, 1, 2], [3, 4, 5], [6]]);
+    expect(cells[1]).toMatchObject({ key: "2026-11-04", day: 4, weekday: "Wed" });
+  });
+
+  it("places the playhead by the zone's hour of day", () => {
+    expect(progressWithin(times, 0, zone)).toBe(15 / 24);
+    expect(progressWithin(times, 3, zone)).toBe(0);
+  });
+
+  it("names a step in the zone, with its offset", () => {
+    expect(stepLabel(times[3], zone)).toBe("Wed 4 · 00:00 UTC+3");
+  });
+
+  it("picks steps back by the zone's hours: every step round-trips", () => {
+    const cells = dayCells(times, zone);
+    times.forEach((_, step) => {
+      const cell = cellOf(cells, step)!;
+      const fraction = (cells.indexOf(cell) + progressWithin(times, step, zone)) / cells.length;
+      expect(stepAtFraction(times, cells, fraction, zone)).toBe(step);
+    });
+  });
+});
+
 describe("following the playhead along a strip that scrolls", () => {
   // Ten 50px cells in a 200px viewport, a margin of one cell.
   const follow = (playhead: number, scroll: number) => followScroll(playhead, scroll, 200, 500, 50);

@@ -1,16 +1,20 @@
 /**
- * A run's steps grouped by UTC day, for the strip along the bottom.
+ * A run's steps grouped by day, for the strip along the bottom.
  *
  * One cell per day holding the indices of the steps that fall in it; the
  * playhead sits inside a cell at the step's hour of day, so a 3-hourly and
- * an hourly run read the same way. UTC throughout: forecast times are UTC
- * and the strip must not shift by the viewer's zone.
+ * an hourly run read the same way. Days and hours are read in one zone, the
+ * one the visitor chose (`timeSettings.ts`), passed to every function here:
+ * the cells, the playhead and the label must agree on it, or a step would
+ * sit in one day and be named in another. UTC when none is given.
  */
+
+import { formatOffset, wallClock } from "./clock";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export interface DayCell {
-  /** `YYYY-MM-DD` in UTC. */
+  /** `YYYY-MM-DD` in the strip's zone. */
   key: string;
   day: number;
   weekday: string;
@@ -18,16 +22,18 @@ export interface DayCell {
   steps: number[];
 }
 
-export function dayCells(times: string[]): DayCell[] {
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function dayCells(times: string[], zone = "UTC"): DayCell[] {
   const cells: DayCell[] = [];
   times.forEach((iso, index) => {
-    const date = new Date(iso);
-    const key = date.toISOString().slice(0, 10);
+    const clock = wallClock(iso, zone);
+    const key = `${clock.year}-${pad(clock.month)}-${pad(clock.day)}`;
     const last = cells[cells.length - 1];
     if (last && last.key === key) {
       last.steps.push(index);
     } else {
-      cells.push({ key, day: date.getUTCDate(), weekday: WEEKDAYS[date.getUTCDay()], steps: [index] });
+      cells.push({ key, day: clock.day, weekday: WEEKDAYS[clock.weekday], steps: [index] });
     }
   });
   return cells;
@@ -38,24 +44,25 @@ export function cellOf(cells: DayCell[], step: number): DayCell | undefined {
 }
 
 /**
- * One step named in full: the UTC day and the time of day.
+ * One step named in full: the day and the time of day, and the zone they are in.
  *
  * The strip's floating label says which step is on screen, and anything else
- * that names one should say it the same way. UTC and the module's own weekday
- * names, not the viewer's locale: a forecast time shifted into local time
- * would not line up with the cells it sits over.
+ * that names one should say it the same way. In the strip's zone, so the
+ * label lines up with the cell it sits over, and with the module's own weekday
+ * names rather than the viewer's locale. The zone is written as its offset at
+ * that step (`UTC+3`), which every zone has, unlike an abbreviation; UTC
+ * itself is written `UTC`.
  */
-export function stepLabel(iso: string): string {
-  const date = new Date(iso);
-  const hours = String(date.getUTCHours()).padStart(2, "0");
-  const minutes = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} · ${hours}:${minutes} UTC`;
+export function stepLabel(iso: string, zone = "UTC"): string {
+  const clock = wallClock(iso, zone);
+  const suffix = zone === "UTC" ? "UTC" : formatOffset(clock.offset);
+  return `${WEEKDAYS[clock.weekday]} ${clock.day} · ${pad(clock.hours)}:${pad(clock.minutes)} ${suffix}`;
 }
 
 /** Where in its day a step falls, 0 at midnight to just under 1 at the end of the day. */
-export function progressWithin(times: string[], step: number): number {
-  const date = new Date(times[step]);
-  return (date.getUTCHours() * 60 + date.getUTCMinutes()) / (24 * 60);
+export function progressWithin(times: string[], step: number, zone = "UTC"): number {
+  const clock = wallClock(times[step], zone);
+  return (clock.hours * 60 + clock.minutes) / (24 * 60);
 }
 
 /**
@@ -63,11 +70,11 @@ export function progressWithin(times: string[], step: number): number {
  * cell's own width. A click and a drag both land here, so picking a time by
  * either reads the same way.
  */
-export function nearestStepInCell(times: string[], cell: DayCell, within: number): number {
+export function nearestStepInCell(times: string[], cell: DayCell, within: number, zone = "UTC"): number {
   let best = cell.steps[0];
   let distance = Infinity;
   for (const step of cell.steps) {
-    const d = Math.abs(progressWithin(times, step) - within);
+    const d = Math.abs(progressWithin(times, step, zone) - within);
     if (d < distance) {
       distance = d;
       best = step;
@@ -84,14 +91,14 @@ export function nearestStepInCell(times: string[], cell: DayCell, within: number
  * Outside the strip it gives the nearest end, which is what a drag past the
  * edge should hold on to.
  */
-export function stepAtFraction(times: string[], cells: DayCell[], fraction: number): number {
+export function stepAtFraction(times: string[], cells: DayCell[], fraction: number, zone = "UTC"): number {
   if (cells.length === 0) return 0;
   // Just inside 1, so the far edge belongs to the last cell rather than to a
   // cell past the end of the strip.
   const clamped = Math.min(0.999999, Math.max(0, fraction));
   const place = clamped * cells.length;
   const index = Math.min(cells.length - 1, Math.floor(place));
-  return nearestStepInCell(times, cells[index], place - index);
+  return nearestStepInCell(times, cells[index], place - index, zone);
 }
 
 /** How far the tooltip's arrow stays clear of its own rounded corners. */
