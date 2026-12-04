@@ -459,8 +459,8 @@ button {
 
 /* ---- toolbar ---- */
 
-/* The middle of the corner column. The wind dropup floats above it rather than
-   in the column's flow, so opening it moves nothing — it covers the model
+/* The middle of the corner column. The settings panel floats above it rather
+   than in the column's flow, so opening it moves nothing — it covers the model
    picker while it is open. */
 .tools {
   position: relative;
@@ -532,7 +532,7 @@ button {
   transform: rotate(180deg);
 }
 
-/* ---- dropups (wind, pressure) ---- */
+/* ---- the settings panel ---- */
 
 .dropup {
   position: absolute;
@@ -549,6 +549,100 @@ button {
   box-shadow: var(--fv-shadow);
   padding: 10px 12px 8px;
   font-size: 13px;
+  /* Held to the room above the toolbar by the component; scrolls past it. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The title and the close button, pinned to the top while the sections scroll
+   under it: it reaches out over the panel's padding so nothing shows above it. */
+.settings__header {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -10px -12px 10px;
+  padding: 8px 8px 6px 12px;
+  background: var(--fv-panel-solid);
+  border-bottom: 1px solid var(--fv-border);
+}
+
+.settings__title {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.settings__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fv-muted);
+  cursor: pointer;
+}
+
+.settings__close:hover {
+  color: var(--fv-fg);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.settings__close:focus-visible {
+  outline: 2px solid var(--fv-accent);
+  outline-offset: 0;
+}
+
+/* Time, map style, pressure, wind: each under a small heading, a rule between. */
+.settings__section + .settings__section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fv-border);
+}
+
+.settings__heading {
+  margin: 0;
+  padding-bottom: 6px;
+  color: var(--fv-muted);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Why a section cannot apply, in place of its controls working. */
+.settings__note {
+  margin: 0 0 4px;
+  color: var(--fv-muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.settings__body {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.settings__body:disabled {
+  opacity: 0.4;
+}
+
+.settings__body:disabled .switch,
+.settings__body:disabled .dropup__switch-row,
+.settings__body:disabled .wind__reset {
+  cursor: default;
+}
+
+/* Dimmed once by the section; not again by the trails' own switch inside it. */
+.settings__body:disabled .wind__settings:disabled {
+  opacity: 1;
 }
 
 .dropup__switch-row {
@@ -558,11 +652,6 @@ button {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--fv-border);
   cursor: pointer;
-}
-
-.dropup__title {
-  font-weight: 700;
-  font-size: 14px;
 }
 
 /* A track and a knob, drawn on the checkbox itself so keyboard and screen
@@ -605,12 +694,7 @@ button {
   outline-offset: 2px;
 }
 
-/* The pressure dropup: a heading over two switches, the last without a rule under it. */
-.dropup__heading {
-  display: block;
-  padding-bottom: 6px;
-}
-
+/* A switch in a section: a rule under each but the last. */
 .dropup__switch-row--plain {
   padding: 8px 0;
   font-weight: 400;
@@ -623,23 +707,9 @@ button {
 
 /* The map styles as cards: a swatch of each style's land and water, the
    chosen one outlined in the accent. */
-#basemap-panel {
-  width: auto;
-  padding: 8px 10px;
-}
-
-.basemap__heading {
-  display: block;
-  padding-bottom: 6px;
-  color: var(--fv-muted);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .basemap__cards {
   display: grid;
-  grid-template-columns: 64px 64px;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
 
