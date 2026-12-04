@@ -53,7 +53,7 @@ import type {
   LayerSpecification,
   StyleSpecification,
 } from "maplibre-gl";
-import { ICON_PREFIX } from "./weatherIcons";
+import { ICON_PREFIX, ICON_SCALE_STOPS } from "./weatherIcons";
 
 /** The layer the viewer's own layers insert before. Core's name, core's role. */
 export const DATA_ANCHOR_ID = "georiva-data-anchor";
@@ -831,6 +831,7 @@ const weatherSymbols: LayerSpecification = {
     // Shown by the map only in the Weather layer, which also brings its credit.
     visibility: "none",
     "icon-image": ["case", ["has", "symbol"], ["concat", ICON_PREFIX, ["get", "symbol"]], ""],
+    "icon-size": byZoom(ICON_SCALE_STOPS),
     "icon-anchor": "bottom",
     "text-anchor": "top",
     "text-font": REGULAR,

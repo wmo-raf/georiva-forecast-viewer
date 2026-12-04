@@ -1,8 +1,8 @@
 # Weather symbols
 
-Yr's weather symbols, the **shadows** SVG set from NRK's
+Yr's weather symbols, the **outline** SVG set from NRK's
 [`nrkno/yr-weather-symbols`](https://github.com/nrkno/yr-weather-symbols)
-(`dist/symbols/shadows/svg/` in the `symbols.zip` published from its `gh-pages`
+(`dist/symbols/outline/svg/` in the `symbols.zip` published from its `gh-pages`
 branch), vendored unchanged at `gh-pages` commit
 `53a732bcea2804b60a4e3fad52df3f4176dfe178`.
 

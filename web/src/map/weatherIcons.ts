@@ -1,14 +1,18 @@
 /**
  * Yr's weather icons, given to MapLibre one at a time as the map asks for them.
  *
- * NRK's "shadows" set, CC BY 4.0 (`assets/weather-symbols/SOURCE.md`). Its
+ * NRK's "outline" set — the one Yr's own map draws, its white rim keeping a
+ * white cloud legible on a pale or grey ground — CC BY 4.0
+ * (`assets/weather-symbols/SOURCE.md`). Its
  * files are named by NRK's id, so a `symbol_code` is looked up in NRK's own
  * map first (`symbolIds.ts`): `partlycloudy_night` is `03n.svg`.
  *
- * The SVGs are bundled as URLs, not inlined: a frame shows a few dozen distinct
- * codes out of eighty-odd, so an icon is fetched and rasterised only when a town
+ * The SVGs are bundled as URLs (Vite inlines those under its 4 KiB limit as
+ * `data:` URLs, which load the same way): a frame shows a few dozen distinct
+ * codes out of eighty-odd, so an icon is loaded and rasterised only when a town
  * on screen first needs it — on MapLibre's `styleimagemissing` — at the screen's own
- * pixel ratio, so it stays sharp on any display.
+ * pixel ratio and at the largest size it is drawn, so it stays sharp on any
+ * display at any zoom.
  *
  * A code with no icon (one this set does not have, or a typo upstream) is
  * simply never added: MapLibre draws the town's text without an icon, which
@@ -21,8 +25,21 @@ import { SYMBOL_IDS } from "./symbolIds";
 /** The prefix that marks a style image as one of these icons. */
 export const ICON_PREFIX = "yr:";
 
-/** Drawn size in CSS pixels. */
-const ICON_SIZE = 36;
+/**
+ * Drawn size in CSS pixels, by zoom: small enough with a country in view that
+ * as many towns fit as ever, larger once zoomed in and there is room. The map
+ * scales the one image down (`icon-size` in `map/basemap.ts`), so it is
+ * rasterised at the largest.
+ */
+export const ICON_SIZES: readonly [zoom: number, px: number][] = [
+  [4, 36],
+  [10, 52],
+];
+
+const RASTER_SIZE = Math.max(...ICON_SIZES.map(([, px]) => px));
+
+/** The layer's `icon-size` stops: each drawn size as a fraction of the rasterised one. */
+export const ICON_SCALE_STOPS: [number, number][] = ICON_SIZES.map(([zoom, px]) => [zoom, px / RASTER_SIZE]);
 
 /** NRK id → bundled URL. */
 const URLS: Record<string, string> = Object.fromEntries(
@@ -41,7 +58,7 @@ function rasterise(url: string, pixelRatio: number): Promise<ImageData> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
-      const size = Math.round(ICON_SIZE * pixelRatio);
+      const size = Math.round(RASTER_SIZE * pixelRatio);
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = size;
       const context = canvas.getContext("2d");
