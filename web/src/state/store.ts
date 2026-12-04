@@ -26,6 +26,8 @@ import {
 import { DEFAULT_WIND, loadWindSettings, saveWindSettings, type WindSettings } from "./windSettings";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
+import { browserZone } from "./clock";
+import { loadTimeMode, saveTimeMode, zoneOf, type TimeMode } from "./timeSettings";
 
 export type Status = "loading" | "ready" | "empty" | "error";
 
@@ -56,6 +58,8 @@ interface State {
   pressure: PressureSettings;
   /** The basemap each kind of layer shows, from the toolbar and remembered (`basemapChoice.ts`). */
   basemaps: BasemapChoice;
+  /** Which clock valid times are shown on, from the settings panel and remembered (`timeSettings.ts`). */
+  timeMode: TimeMode;
   /** In the Weather layer: the selected source's symbols model's town forecasts, once loaded. */
   symbolsMatrix: PlacesMatrix | null;
   symbolsLoading: boolean;
@@ -76,6 +80,7 @@ const state = reactive<State>({
   wind: loadWindSettings(),
   pressure: loadPressureSettings(),
   basemaps: loadBasemaps(),
+  timeMode: loadTimeMode(),
   symbolsMatrix: null,
   symbolsLoading: false,
   symbolsFailed: false,
@@ -95,6 +100,17 @@ watch(
   () => ({ ...state.basemaps }),
   (choice) => saveBasemaps(choice),
 );
+
+watch(
+  () => state.timeMode,
+  (mode) => saveTimeMode(mode),
+);
+
+/** The visitor's own zone, read once: it does not change under an open page often enough to watch for. */
+const localZone = browserZone();
+
+/** The IANA zone every valid time on screen is read in. */
+const zone = computed(() => zoneOf(state.timeMode, localZone));
 
 
 /** One source's identity across the catalogue: a quantity switch to the same collection keeps its timeline. */
@@ -412,6 +428,10 @@ function setBasemap(name: BasemapName) {
   state.basemaps[weather.value ? "weather" : "raster"] = name;
 }
 
+function setTimeMode(mode: TimeMode) {
+  state.timeMode = mode;
+}
+
 /** Changes some of the pressure switches. */
 function setPressure(changes: Partial<PressureSettings>) {
   Object.assign(state.pressure, changes);
@@ -466,6 +486,8 @@ export function useViewer() {
     pressureTextureUrl,
     weather,
     basemap,
+    localZone,
+    zone,
     runChoices,
     selectedRun,
     symbolsToDraw,
@@ -482,5 +504,6 @@ export function useViewer() {
     resetWind,
     setPressure,
     setBasemap,
+    setTimeMode,
   };
 }

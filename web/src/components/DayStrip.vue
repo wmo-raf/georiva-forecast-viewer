@@ -37,7 +37,7 @@ import RunPicker from "./RunPicker.vue";
 const viewer = useViewer();
 const props = defineProps<{ frameReady: boolean }>();
 
-const cells = computed(() => dayCells(viewer.times.value));
+const cells = computed(() => dayCells(viewer.times.value, viewer.zone.value));
 const current = computed(() => cellOf(cells.value, viewer.state.step));
 
 /** The playhead's position across the whole run, 0 to 1. */
@@ -45,11 +45,11 @@ const playhead = computed(() => {
   const cell = current.value;
   if (!cell || cells.value.length === 0) return 0;
   const index = cells.value.indexOf(cell);
-  return (index + progressWithin(viewer.times.value, viewer.state.step)) / cells.value.length;
+  return (index + progressWithin(viewer.times.value, viewer.state.step, viewer.zone.value)) / cells.value.length;
 });
 
 /** Named in one place, `state/daystrip.ts`, so every label of a step matches. */
-const label = computed(() => (viewer.time.value ? stepLabel(viewer.time.value) : ""));
+const label = computed(() => (viewer.time.value ? stepLabel(viewer.time.value, viewer.zone.value) : ""));
 
 // ---- prev / next ----
 
@@ -167,7 +167,7 @@ function onWheel(event: WheelEvent) {
 function pickInCell(cellIndex: number, event: MouseEvent) {
   const target = event.currentTarget as HTMLElement;
   const fraction = (event.clientX - target.getBoundingClientRect().left) / target.offsetWidth;
-  viewer.setStep(nearestStepInCell(viewer.times.value, cells.value[cellIndex], fraction));
+  viewer.setStep(nearestStepInCell(viewer.times.value, cells.value[cellIndex], fraction, viewer.zone.value));
 }
 
 // ---- scrubbing ----
@@ -184,7 +184,7 @@ function fractionAt(clientX: number): number {
 }
 
 function scrubTo(clientX: number) {
-  viewer.setStep(stepAtFraction(viewer.times.value, cells.value, fractionAt(clientX)));
+  viewer.setStep(stepAtFraction(viewer.times.value, cells.value, fractionAt(clientX), viewer.zone.value));
 }
 
 function onMove(event: PointerEvent) {
