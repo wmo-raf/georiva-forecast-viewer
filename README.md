@@ -108,6 +108,11 @@ and the legend laid out as `legend` says. **This needs GeoRiva core 0.5.0 or
 later.** An older core describes a variable by its stops alone; the viewer then
 says so in place of the raster rather than draw it some other way.
 
+Each layer's timeline is its own variable's steps, read from `/api/runs/…` with
+`?variable=<slug>` (an accumulation has no step 0). **This needs GeoRiva core
+`main` at or after `fe7cc86` (#898)**; core has no tagged release with it yet.
+An older core has no such filter, and the viewer does not fall back.
+
 `pressure` rides on every listing of a source that binds the organisation's
 pressure quantity, and is absent otherwise. The web stays unit-blind:
 `interval` is already in the texture's unit (here msl is stored in Pa, so 4 hPa
