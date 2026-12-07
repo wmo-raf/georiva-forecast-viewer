@@ -13,11 +13,21 @@ export function catalogueUrl(): string {
   return "/api/forecast-viewer/";
 }
 
-/** The route's own maximum; its default of 20 would hide older complete runs. */
-const RUNS_LIMIT = 200;
+/**
+ * The route's maximum for a listing that carries times: naming a variable asks
+ * for its times, and core holds that listing to 20 runs.
+ */
+const RUNS_LIMIT = 20;
 
-export function runsUrl(source: Source): string {
-  return `/api/runs/${source.catalog}/${source.collection}/?limit=${RUNS_LIMIT}`;
+/**
+ * One variable's runs, each with the steps that hold it (core #896). A run's
+ * own times are every step any variable has; an accumulation has no step 0, so
+ * a layer's timeline must come from its variable, or it offers a step the map
+ * cannot draw. `valid_times=1` is implied by `variable` on a core that knows
+ * it, and keeps a core that does not answering with each run's own times.
+ */
+export function runsUrl(source: Source, variable: string): string {
+  return `/api/runs/${source.catalog}/${source.collection}/?variable=${encodeURIComponent(variable)}&valid_times=1&limit=${RUNS_LIMIT}`;
 }
 
 /** A Forti model's whole latest run, told for its towns. */

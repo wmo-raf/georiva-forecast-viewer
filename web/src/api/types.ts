@@ -116,18 +116,17 @@ export interface Run {
   status: string;
   revision: number;
   version: number;
+  /**
+   * The steps of this run holding the variable asked about (`?variable=`, core
+   * #896). Absent from a core older than that, which ignores the parameter.
+   */
+  valid_times?: string[];
 }
 
 /** `GET /api/edr/collections/<slug>/`, the parts the viewer reads. */
 export interface EdrCollection {
   extent: { spatial: { bbox: number[][] } };
   parameter_names: Record<string, EdrParameter>;
-  "x-georiva": { runs?: EdrRun[] };
-}
-
-export interface EdrRun {
-  reference_time: string;
-  valid_times: string[];
 }
 
 export interface EdrParameter {

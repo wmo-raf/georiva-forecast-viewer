@@ -10,12 +10,12 @@
 import { computed, reactive, ref, shallowRef, watch } from "vue";
 import { encodedPreviewUrl, vectorPreviewUrl } from "../api/addresses";
 import { loadCatalogue, loadEdr, loadPlaces, loadRuns } from "../api/client";
-import type { Catalogue, EdrCollection, EdrParameter, PlacesMatrix, Quantity, Source } from "../api/types";
+import type { Catalogue, EdrCollection, EdrParameter, PlacesMatrix, Quantity, RunsResponse, Source } from "../api/types";
 import { extentOf, type Extent } from "../map/framing";
 import { symbolsAt } from "../map/symbols";
 import { drawnParameter, type Frame } from "./drawn";
 import { selectQuantity, selectSource, sourceOf, type Selection } from "./selection";
-import { buildTimeline, stepIndex, type Timeline, type TimelineRun } from "./timeline";
+import { buildTimeline, overlayTime, pairSteps, stepIndex, type Timeline, type TimelineRun } from "./timeline";
 import { isWeather, nearestStep, openingSelection, railView } from "./weather";
 import {
   loadPressureSettings,
@@ -39,9 +39,11 @@ interface State {
   sourceError: string | null;
   catalogue: Catalogue | null;
   selection: Selection | null;
-  /** The source the timeline below describes; stale while a switch loads. */
+  /** The layer (model and variable) the timeline below describes; stale while a switch loads. */
   timelineFor: string | null;
   timeline: Timeline | null;
+  /** The model the EDR description below describes. */
+  edrFor: string | null;
   edr: EdrCollection | null;
   step: number;
   playing: boolean;
@@ -74,6 +76,7 @@ const state = reactive<State>({
   selection: null,
   timelineFor: null,
   timeline: null,
+  edrFor: null,
   edr: null,
   step: 0,
   playing: false,
@@ -113,8 +116,14 @@ const localZone = browserZone();
 const zone = computed(() => zoneOf(state.timeMode, localZone));
 
 
-/** One source's identity across the catalogue: a quantity switch to the same collection keeps its timeline. */
+/** One source's model across the catalogue: a quantity switch to the same collection keeps its EDR description. */
 const keyOf = (source: Source) => `${source.catalog}/${source.collection}`;
+
+/** One variable of a model: what a runs answer, and a layer's timeline, are for. */
+const variableKey = (source: Source, variable: string) => `${keyOf(source)}/${variable}`;
+
+/** The layer a source draws: its scalar variable. Null for a Weather source, which draws none. */
+const layerKey = (source: Source) => (source.variable ? variableKey(source, source.variable) : null);
 
 /**
  * What the rail offers and the selection rules run over: the Weather layer
@@ -176,7 +185,9 @@ const symbolsCurrent = computed(() => !!symbolsModel.value && state.symbolsMatri
  * In Weather the timeline *is* the symbols': the run and times Forti answered for.
  */
 const timelineCurrent = computed(() =>
-  weather.value ? symbolsCurrent.value : !!source.value && state.timelineFor === keyOf(source.value),
+  weather.value
+    ? symbolsCurrent.value
+    : !!source.value && state.timelineFor === layerKey(source.value) && state.edrFor === keyOf(source.value),
 );
 
 /**
@@ -249,6 +260,89 @@ const textureUrl = computed(() => {
 });
 
 /**
+ * Each variable's runs answer (core #896), for the model on screen. A layer
+ * switch within the model is answered from here; a model switch starts it
+ * afresh, so a run published since is seen — as it always was. A variable
+ * whose answer failed is marked, not retried until then.
+ */
+const variableRuns = reactive<Record<string, RunsResponse>>({});
+const failedRuns = reactive<Record<string, true>>({});
+const runsInFlight = new Map<string, Promise<RunsResponse>>();
+let runsModel: string | null = null;
+
+function runsFor(current: Source, variable: string): Promise<RunsResponse> {
+  const model = keyOf(current);
+  if (runsModel !== model) {
+    for (const key of Object.keys(variableRuns)) delete variableRuns[key];
+    for (const key of Object.keys(failedRuns)) delete failedRuns[key];
+    runsInFlight.clear();
+    runsModel = model;
+  }
+  const key = variableKey(current, variable);
+  let pending = runsInFlight.get(key);
+  if (!pending) {
+    pending = loadRuns(current, variable).then(
+      (answer) => {
+        if (runsModel === model) variableRuns[key] = answer;
+        return answer;
+      },
+      (error) => {
+        if (runsModel === model) {
+          runsInFlight.delete(key);
+          failedRuns[key] = true;
+        }
+        throw error;
+      },
+    );
+    runsInFlight.set(key, pending);
+  }
+  return pending;
+}
+
+/**
+ * One overlay variable's steps in the run on screen: null until its answer is
+ * in. If its answer failed, every step of the raster — the overlay is then
+ * drawn as it was before it knew its own steps, rather than silently dropped.
+ */
+function stepsOf(variable: string | undefined): string[] | null {
+  if (!variable || !source.value || !run.value) return null;
+  // The wind and pressure bindings are of the selected source's own model.
+  const key = variableKey(source.value, variable);
+  if (failedRuns[key]) return times.value;
+  const answer = variableRuns[key];
+  if (!answer) return null;
+  const reference = run.value.reference_time;
+  const listed = answer.runs.find((r) => r.reference_time === reference) ?? answer.latest_complete;
+  return listed?.reference_time === reference ? (listed.valid_times ?? []) : [];
+}
+
+/** The overlays' own steps are asked for as soon as they are wanted, beside the layer's. */
+watch(
+  () => [windToDraw.value, pressureToDraw.value, source.value] as const,
+  ([wind, pressure, current]) => {
+    if (!current) return;
+    const wanted = [wind?.u, wind?.v, pressure?.variable].filter((v): v is string => !!v);
+    // A failure is recorded by `runsFor`, and `stepsOf` reads it.
+    for (const variable of wanted) runsFor(current, variable).catch(() => {});
+  },
+  { immediate: true },
+);
+
+/** The step the wind is drawn at: the raster's, if both components hold it (`overlayTime`). */
+const windTime = computed(() => {
+  const wind = windToDraw.value;
+  if (!wind) return null;
+  return overlayTime(pairSteps(stepsOf(wind.u), stepsOf(wind.v)), time.value);
+});
+
+/** The step the pressure overlay is drawn at: the raster's, if the pressure variable holds it. */
+const pressureTime = computed(() => {
+  const pressure = pressureToDraw.value;
+  if (!pressure) return null;
+  return overlayTime(stepsOf(pressure.variable), time.value);
+});
+
+/**
  * The wind pair's texture for the same run and step as the raster.
  *
  * `run` and `time` come from the scalar source's timeline, and are the wind's
@@ -263,8 +357,8 @@ const windTextureUrl = computed(() => {
   // one of them missing, but a catalogue that somehow carried one would throw
   // out of this computed and take the map down with it. No wind is the honest
   // answer to half a pair.
-  if (!org || !wind?.u || !wind.v || !time.value || !run.value) return null;
-  return vectorPreviewUrl(org, wind, time.value, run.value.reference_time);
+  if (!org || !wind?.u || !wind.v || !windTime.value || !run.value) return null;
+  return vectorPreviewUrl(org, wind, windTime.value, run.value.reference_time);
 });
 
 /**
@@ -279,8 +373,15 @@ const windTextureUrl = computed(() => {
 const pressureTextureUrl = computed(() => {
   const org = state.catalogue?.config.org;
   const pressure = pressureToDraw.value;
-  if (!org || !source.value || !pressure || !time.value || !run.value) return null;
-  return encodedPreviewUrl(org, source.value, pressure.variable, time.value, run.value.reference_time, pressure.version);
+  if (!org || !source.value || !pressure || !pressureTime.value || !run.value) return null;
+  return encodedPreviewUrl(
+    org,
+    source.value,
+    pressure.variable,
+    pressureTime.value,
+    run.value.reference_time,
+    pressure.version,
+  );
 });
 
 /**
@@ -290,7 +391,7 @@ const pressureTextureUrl = computed(() => {
  */
 const frameBounds = computed<Extent | null>(() => {
   if (weather.value) return symbolsCurrent.value ? extentOf(state.symbolsMatrix?.bbox) : null;
-  if (!source.value || state.timelineFor !== keyOf(source.value) || !state.edr) return null;
+  if (!source.value || state.edrFor !== keyOf(source.value) || !state.edr) return null;
   return extentOf(state.edr.extent.spatial.bbox);
 });
 
@@ -368,21 +469,29 @@ async function load() {
 }
 
 /**
- * A source switch loads both routes together. An answer, or a failure, for a
- * source the user has since left is dropped: only the current source may
- * write the timeline or the error.
+ * A layer switch loads its variable's runs (core #896), and the model's EDR
+ * description when the model changed too. Until both are in, the timeline is
+ * not current and no texture address is built, so the map never asks for a
+ * step the new layer lacks. An answer, or a failure, for a layer the user has
+ * since left is dropped: only the current layer may write the timeline or the
+ * error. `keepRun` is the run on screen, kept where the layer has it.
  */
-async function loadSource(current: Source) {
-  const stillWanted = () => !!source.value && keyOf(source.value) === keyOf(current);
+async function loadLayer(current: Source, variable: string, keepRun: string | null) {
+  const key = variableKey(current, variable);
+  const stillWanted = () => !!source.value && layerKey(source.value) === key;
+  const model = keyOf(current);
   try {
-    const [runs, edr] = await Promise.all([loadRuns(current), loadEdr(current)]);
+    const [runs, edr] = await Promise.all([
+      runsFor(current, variable),
+      state.edrFor === model && state.edr ? state.edr : loadEdr(current),
+    ]);
     if (!stillWanted()) return;
     state.edr = edr;
-    state.timeline = buildTimeline(runs, edr);
-    state.timelineFor = keyOf(current);
-    // In Weather this is the raster timeline loading behind the symbols, for
-    // the switch back; the step on screen is Weather's and stays.
-    if (!weather.value) state.step = 0;
+    state.edrFor = model;
+    state.timeline = buildTimeline(runs, keepRun);
+    state.timelineFor = key;
+    // The step a switch carried (`carried`) is found again once these times are on screen.
+    state.step = 0;
     state.sourceError = null;
   } catch (error) {
     if (stillWanted()) state.sourceError = String(error);
@@ -392,25 +501,30 @@ async function loadSource(current: Source) {
 watch(
   source,
   (current) => {
-    if (!current || keyOf(current) === state.timelineFor) return;
-    state.playing = false;
-    // The last source's failure is not this one's.
+    // Weather draws no variable: its timeline is the symbols'. The layer's
+    // timeline is kept for the switch back.
+    if (!current?.variable || layerKey(current) === state.timelineFor) return;
+    const sameModel = state.edrFor === keyOf(current);
+    if (!sameModel) state.playing = false;
+    // The last layer's failure is not this one's.
     state.sourceError = null;
-    void loadSource(current);
+    void loadLayer(current, current.variable, sameModel ? (state.timeline?.selected ?? null) : null);
   },
   { immediate: true },
 );
 
 function pickQuantity(slug: string) {
   if (!scalarView.value || !state.selection) return;
-  if (isWeather(slug) !== weather.value) {
-    carried = time.value;
-    state.playing = false;
-  }
+  if (isWeather(slug) !== weather.value) state.playing = false;
+  // Every layer has its own steps, so the moment on screen is found again in
+  // the new one rather than reset to its start.
+  carried = time.value;
   state.selection = selectQuantity(scalarView.value, state.selection, slug);
 }
 
 function pickSource(slug: string) {
+  // Another model opens on its latest run at its first step.
+  carried = null;
   if (scalarView.value && state.selection) state.selection = selectSource(scalarView.value, state.selection, slug);
 }
 
@@ -441,6 +555,8 @@ function pickRun(referenceTime: string) {
   // In Weather there is one run, the symbols', and nothing to pick.
   if (weather.value) return;
   if (state.timeline?.runs.some((r) => r.reference_time === referenceTime)) {
+    // Another run opens at its first step; a time carried from a switch whose layer never loaded is not this one's.
+    carried = null;
     state.timeline.selected = referenceTime;
     state.step = 0;
   }

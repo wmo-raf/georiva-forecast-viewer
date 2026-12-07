@@ -19,7 +19,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export const loadCatalogue = () => getJson<Catalogue>(catalogueUrl());
-export const loadRuns = (source: Source) => getJson<RunsResponse>(runsUrl(source));
+export const loadRuns = (source: Source, variable: string) => getJson<RunsResponse>(runsUrl(source, variable));
 export const loadEdr = (source: Source) => getJson<EdrCollection>(edrCollectionUrl(source));
 
 /** How often a 503 from the places route is retried: it means "being prepared", which takes seconds. */
