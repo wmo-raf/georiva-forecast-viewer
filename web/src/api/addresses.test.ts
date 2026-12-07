@@ -19,8 +19,14 @@ describe("every address the viewer asks GeoRiva for", () => {
     expect(catalogueUrl()).toBe("/api/forecast-viewer/");
   });
 
-  it("a source's runs, by catalog and collection, at the route's maximum", () => {
-    expect(runsUrl(source)).toBe("/api/runs/models/ecmwf-ifs/?limit=200");
+  it("one variable's runs and its own steps, at the route's maximum for times (core #896)", () => {
+    // valid_times is spelled out though core #896 implies it: a core older than
+    // that ignores `variable`, and still answers with each run's own times.
+    expect(runsUrl(source, "t2m")).toBe("/api/runs/models/ecmwf-ifs/?variable=t2m&valid_times=1&limit=20");
+  });
+
+  it("a variable slug is encoded", () => {
+    expect(runsUrl(source, "tp run/total")).toBe("/api/runs/models/ecmwf-ifs/?variable=tp%20run%2Ftotal&valid_times=1&limit=20");
   });
 
   it("a source's EDR description, by collection alone", () => {
