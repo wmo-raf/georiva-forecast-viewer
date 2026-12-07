@@ -16,16 +16,21 @@ The settings page is Wagtail's own, registered beside the model: a
 """
 
 from django import forms
+from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
+from wagtail import hooks
 from wagtail.admin.panels import FieldPanel, InlinePanel, MultiFieldPanel, ObjectList
+from wagtail.contrib.settings.registry import SettingMenuItem
 from wagtail.snippets.models import register_snippet
 from wagtail.snippets.views.snippets import CreateView, EditView, SnippetViewSet, SnippetViewSetGroup
 
+from georiva.core.menus import APPS_MENU_HOOK, open_web_app_item
 from georiva.organisations.access import require_active_org
 from georiva.organisations.scoping import OrgScopedViewSetMixin
 
 from .forms import ForecastSourceForm
 from .icons import ICON_CHOICES
-from .models import VARIABLE_FIELDS, ForecastSource, Quantity
+from .models import VARIABLE_FIELDS, ForecastSource, ForecastViewerSettings, Quantity
 
 
 class QuantityCreateView(CreateView):
@@ -124,10 +129,36 @@ class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
 
 
 class ForecastViewerGroup(SnippetViewSetGroup):
+    """Apps › Forecast viewer: open the app, then what configures it.
+
+    Core owns the Apps group and knows nothing of this app (CONTEXT.md, "Apps
+    Menu"); this submenu is the plugin's own. "Open app" is core's item, because
+    the address the app is served at is the operator's choice.
+    """
+
     items = (QuantityViewSet, ForecastSourceViewSet)
     menu_label = "Forecast viewer"
     menu_icon = "globe"
-    menu_order = 700
+    menu_hook = APPS_MENU_HOOK
+
+    def get_submenu_items(self):
+        open_app = open_web_app_item(__package__, order=0)
+        # Quantities and Sources, numbered from 1 by Wagtail.
+        configuration = super().get_submenu_items()
+        settings = SettingMenuItem(ForecastViewerSettings, icon="cog", order=len(configuration) + 1)
+        settings.label = _("Settings")
+        return [open_app, *configuration, settings]
 
 
 register_snippet(ForecastViewerGroup)
+
+
+# ``@register_setting`` puts its own "Forecast viewer settings" entry at the top
+# of Settings; the page is reached from Apps › Forecast viewer instead. Dropped
+# by the address it links to, so there is no label string to drift.
+@hooks.register("construct_settings_menu")
+def hide_settings_entry_outside_the_app(request, menu_items):
+    url = reverse(
+        "wagtailsettings:edit", args=[ForecastViewerSettings._meta.app_label, ForecastViewerSettings._meta.model_name]
+    )
+    menu_items[:] = [item for item in menu_items if str(item.url) != url]
