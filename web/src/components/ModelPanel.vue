@@ -1,21 +1,18 @@
 <script setup lang="ts">
 /**
- * "Select model", bottom right: the sources bound to the selected quantity.
+ * "Select model", bottom right: every model, in the operator's order. One that
+ * cannot draw the quantity on the map opens on its own first (`selectSource`).
  * The run lives in the bar, beside the timeline it governs — see `RunPicker`.
  */
 import { ChevronUp } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import { sourcesFor } from "../state/selection";
+import { models } from "../state/selection";
 import { useViewer } from "../state/store";
 
 const viewer = useViewer();
 const open = ref(false);
 
-const sources = computed(() =>
-  viewer.scalarView.value && viewer.state.selection
-    ? sourcesFor(viewer.scalarView.value, viewer.state.selection.quantity)
-    : [],
-);
+const sources = computed(() => (viewer.scalarView.value ? models(viewer.scalarView.value) : []));
 function pick(slug: string) {
   viewer.pickSource(slug);
   open.value = false;

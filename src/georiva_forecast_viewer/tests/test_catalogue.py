@@ -212,6 +212,45 @@ class CatalogueVisibilityTests(TestCase):
         self.assertEqual(body["quantities"], [])
 
 
+class SourceListTests(TestCase):
+    """Every model the caller may be served, in the operator's order, whatever quantities it binds."""
+
+    def setUp(self):
+        dial_org(self.client)
+
+    def _sources(self):
+        return self.client.get(reverse(URL)).json()["sources"]
+
+    def test_it_lists_every_visible_source_in_the_operators_order(self):
+        temperature = make_quantity("t2m")
+        gfs = make_source(make_collection("gfs"), slug="gfs", name="GFS", order=2)
+        make_source(
+            make_collection("wrf-3km", variables=WRF_VARIABLES), slug="wrf", name="KMD WRF", order=0, descriptor="3 km"
+        )
+        make_source(make_collection("ecmwf-ifs"), slug="ifs", name="ECMWF IFS", order=1)
+        # Bound to a quantity or not, a source takes its own place, not its first quantity's.
+        bind(gfs, temperature, "t2m")
+
+        self.assertEqual(
+            self._sources(),
+            [
+                {"slug": "wrf", "name": "KMD WRF", "descriptor": "3 km"},
+                {"slug": "ifs", "name": "ECMWF IFS", "descriptor": ""},
+                {"slug": "gfs", "name": "GFS", "descriptor": ""},
+            ],
+        )
+
+    def test_a_source_the_caller_may_not_see_is_absent(self):
+        make_source(make_collection("closed", visibility="private"), slug="closed")
+
+        self.assertEqual(self._sources(), [])
+
+    def test_another_organisations_source_never_appears(self):
+        make_source(make_collection("theirs", org_slug="other-org"), slug="theirs")
+
+        self.assertEqual(self._sources(), [])
+
+
 class ShoreShadowTests(TestCase):
     """The shadow is reported only when it is both wanted and there.
 

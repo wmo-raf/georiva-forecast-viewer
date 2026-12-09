@@ -24,9 +24,12 @@ const temperature: Quantity = {
 };
 const wind: Quantity = { ...temperature, slug: "wind10", kind: "vector", sources: [source("ifs")] };
 
-function catalogue(weatherSources: string[], opens = true): Catalogue {
+/** `order` is the operator's ranking of the models; by default the weather sources, then IFS and GFS. */
+function catalogue(weatherSources: string[], opens = true, order?: string[]): Catalogue {
+  const ranked = order ?? [...new Set([...weatherSources, "ifs", "gfs"])];
   return {
     config: { org: "kmd", org_name: "KMD", default_view: { center: [37, 0], zoom: 5 }, shore_shadow: false },
+    sources: ranked.map((slug) => ({ slug, name: slug.toUpperCase(), descriptor: "" })),
     quantities: [temperature, wind],
     weather: {
       label: "Weather",
@@ -67,14 +70,24 @@ describe("the rail", () => {
 });
 
 describe("opening the viewer", () => {
-  it("opens on Weather when the operator asks and a source can draw it", () => {
+  it("opens on Weather when the operator asks and the first model draws it", () => {
     const view = railView(catalogue(["wrf", "ifs"]));
     expect(openingSelection(view, true)).toEqual({ quantity: WEATHER, source: "wrf" });
   });
 
-  it("opens on the first quantity when the operator says not to", () => {
-    const view = railView(catalogue(["wrf"], false));
+  it("opens on the first model's first quantity when the operator says not to", () => {
+    const view = railView(catalogue(["wrf", "ifs"], false, ["ifs", "wrf", "gfs"]));
     expect(openingSelection(view, false)).toEqual({ quantity: "t2m", source: "ifs" });
+  });
+
+  it("opens on the first model's first quantity when that model cannot draw Weather", () => {
+    const view = railView(catalogue(["wrf"], true, ["gfs", "wrf", "ifs"]));
+    expect(openingSelection(view, true)).toEqual({ quantity: "t2m", source: "gfs" });
+  });
+
+  it("opens on Weather, whatever the setting, when that is all the first model draws", () => {
+    const view = railView(catalogue(["wrf"], false));
+    expect(openingSelection(view, false)).toEqual({ quantity: WEATHER, source: "wrf" });
   });
 
   it("opens on the first quantity when nothing can draw Weather, whatever the setting", () => {

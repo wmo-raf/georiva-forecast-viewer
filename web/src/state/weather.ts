@@ -10,7 +10,7 @@
  */
 
 import type { Catalogue, Quantity, Source } from "../api/types";
-import { initialSelection, type Selection } from "./selection";
+import { models, type Selection } from "./selection";
 
 /** Weather's slug in a selection: a colon, so no operator's quantity slug can be it. */
 export const WEATHER = ":weather";
@@ -38,11 +38,16 @@ export function railView(catalogue: Catalogue): Catalogue {
   return { ...catalogue, quantities: weather ? [weather, ...scalars] : scalars };
 }
 
-/** The selection the viewer opens on: Weather when the operator asks and it is there, else the first quantity. */
+/**
+ * The selection the viewer opens on: the first model, on Weather when the
+ * operator asks and that model draws it, else on its first quantity.
+ */
 export function openingSelection(view: Catalogue, opens: boolean): Selection | null {
-  const rest = { ...view, quantities: view.quantities.filter((q) => !isWeather(q.slug)) };
-  if (opens && isWeather(view.quantities[0]?.slug)) return initialSelection(view);
-  return initialSelection(rest) ?? initialSelection(view);
+  const model = models(view)[0];
+  if (!model) return null;
+  const drawn = view.quantities.filter((q) => q.sources.some((s) => s.slug === model.slug));
+  const layer = (opens ? drawn.find((q) => isWeather(q.slug)) : undefined) ?? drawn.find((q) => !isWeather(q.slug)) ?? drawn[0];
+  return { quantity: layer.slug, source: model.slug };
 }
 
 /**

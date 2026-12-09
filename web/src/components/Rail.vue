@@ -5,6 +5,9 @@
  * scalar quantities only; wind and pressure are the toolbar's, which owns
  * their switches and settings.
  *
+ * Every quantity is listed, whichever model is on the map; one the current
+ * model cannot draw names, under its label, the model picking it moves to.
+ *
  * Above them, when any model can draw it, the Weather layer: Yr symbols over
  * the towns and nothing else (`state/weather.ts`). Always first, under the
  * operator's name for it, and set apart from the quantities by a rule — it is
@@ -22,6 +25,7 @@ import { ChevronDown, CloudSun } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useViewer } from "../state/store";
 import type { Quantity } from "../api/types";
+import { tagFor } from "../state/selection";
 import { isWeather } from "../state/weather";
 import { iconFor } from "../ui/icons";
 
@@ -34,6 +38,17 @@ const NARROW = "(max-width: 720px)";
 const viewer = useViewer();
 const selected = computed(() => viewer.state.selection?.quantity ?? null);
 const selectedQuantity = computed(() => viewer.scalarQuantities.value.find((q) => q.slug === selected.value) ?? null);
+
+/**
+ * Under each quantity the current model cannot draw, the model picking it
+ * moves to (`tagFor`); recomputed as the model changes.
+ */
+const tags = computed<Record<string, string | null>>(() => {
+  const view = viewer.scalarView.value;
+  const selection = viewer.state.selection;
+  if (!view || !selection) return {};
+  return Object.fromEntries(view.quantities.map((q) => [q.slug, tagFor(view, selection, q.slug)]));
+});
 
 const open = ref(typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
 </script>
@@ -86,7 +101,10 @@ const open = ref(typeof window === "undefined" || !window.matchMedia?.(NARROW).m
               @click="viewer.pickQuantity(q.slug)"
             >
               <component :is="glyph(q)" class="rail__icon" :size="18" :stroke-width="1.75" aria-hidden="true" />
-              <span class="rail__label" :title="q.name">{{ q.name }}</span>
+              <span class="rail__text">
+                <span class="rail__label" :title="q.name">{{ q.name }}</span>
+                <span v-if="tags[q.slug]" class="rail__tag" :title="`On ${tags[q.slug]}`">{{ tags[q.slug] }}</span>
+              </span>
             </button>
             <hr v-if="isWeather(q.slug) && viewer.scalarQuantities.value.length > 1" class="rail__separator" />
           </template>

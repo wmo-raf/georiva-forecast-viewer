@@ -341,13 +341,28 @@ button {
   color: var(--fv-accent);
 }
 
-.rail__label {
+/* The label and, under it, the model tag: a column taking the row's slack. */
+.rail__text {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
-  font-size: 14px;
+}
+
+.rail__label,
+.rail__tag {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.rail__label {
+  font-size: 14px;
+}
+
+.rail__tag {
+  font-size: 11px;
+  color: var(--fv-muted);
 }
 
 /* ---- model panel ---- */
