@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readValue, readVector } from "./sample";
+import { readScalar, readVector, type Reading } from "./sample";
 import type { Texture } from "./texture";
 
 /**
@@ -17,6 +17,12 @@ function texture(
   unscale: Texture["unscale"] = [0, 255],
 ): Texture {
   return { image: { data: new Uint8ClampedArray(pixels.flat()), width, height }, bounds, unscale, curve: "linear" };
+}
+
+/** A reading as its number, for the tests about which pixel is read; null for anything else. */
+function readValue(...args: Parameters<typeof readScalar>): number | null {
+  const reading: Reading | null = readScalar(...args);
+  return reading && "value" in reading ? reading.value : null;
 }
 
 const OPAQUE = 255;
@@ -96,6 +102,22 @@ describe("the value under a point", () => {
     // Code 0 is below a style whose under is transparent; the texture still holds a value there.
     const dry = texture(1, 1, [[0, 0, 0, OPAQUE]], [-180, -90, 180, 90], [0, 300]);
     expect(readValue(dry, 0, 0, { curve: "sqrt", range: [0, 300] })).toBe(0);
+  });
+
+  it("says the bottom code is below the range, not its minimum, where the range starts above zero", () => {
+    // The encoder clamps: a dry cell and 0.4 mm are both code 0 of a 0.5–250 mm range.
+    const dry = texture(1, 1, [[0, 0, 0, OPAQUE]], [-180, -90, 180, 90], [0.5, 250]);
+    expect(readScalar(dry, 0, 0, { curve: "log", range: [0.5, 250] })).toEqual({ below: 0.5 });
+  });
+
+  it("says the top code is above the range", () => {
+    const flood = texture(1, 1, [[255, 0, 0, OPAQUE]], [-180, -90, 180, 90], [0.5, 250]);
+    expect(readScalar(flood, 0, 0)).toEqual({ above: 250 });
+  });
+
+  it("reads every code between as a value", () => {
+    const wet = texture(1, 1, [[1, 0, 0, OPAQUE]], [-180, -90, 180, 90], [0.5, 250]);
+    expect(readScalar(wet, 0, 0, { curve: "log", range: [0.5, 250] })).toEqual({ value: expect.closeTo(0.512, 3) });
   });
 });
 

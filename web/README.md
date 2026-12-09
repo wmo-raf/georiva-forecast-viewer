@@ -115,15 +115,15 @@ built on is still here, and the next section says why.
 
 ## Reading a value at a point
 
-`map/sample.ts` and `map/wind.ts` can say what the data is at a place, and
-nothing in the UI calls them. That is deliberate rather than an oversight: the
-hover readout they were written for is deferred (issue #4), with no verdict on
-the idea — the panel simply carried too much for one number, and a second
-attempt should show the value and its unit and leave the model and step to the
-rest of the screen.
+`map/sample.ts` and `map/wind.ts` can say what the data is at a place.
+`sample.ts` feeds two things: the value under each town's name, and the hover
+readout — under a mouse, a small pointed tooltip with the active layer's value
+and unit at the cursor (`map/readout.ts`), never in Weather and never for
+touch. The readout is the second attempt at #4's, and keeps to that issue's
+note: one number and its unit, with the model and step left to the rest of the
+screen. `wind.ts` has no caller yet.
 
-They are kept because the capability costs nothing to hold and is awkward to
-rebuild. A value at a point needs no request of its own: the pixels were
+A value at a point needs no request of its own: the pixels were
 fetched to draw the frame and they carry values rather than colours (ADR 0021),
 so `sample.ts` takes the nearest pixel of the texture already on screen and
 unscales it with the same expression the layer's shader uses — which is what
@@ -132,7 +132,12 @@ into a speed and a bearing in the convention `docs/wind-direction-check.md`
 checked against both models' source data: degrees clockwise from north, naming
 where the wind comes from.
 
-Two things any caller has to handle. Alpha below full means the texture has no
+Three things any caller has to handle. The encoder clamps to the variable's
+range, so the bottom code is everything at or below its minimum and the top
+code everything at or above its maximum: `readScalar` says `below` or `above`
+there rather than a number the forecast never made (a dry cell read as the
+0.5 mm a rain range starts at), unless the range starts at zero, where the
+bottom code is zero. Alpha below full means the texture has no
 value there — a nodata cell, outside a regional domain, outside a display clip
 (ADR 0038) — and a sample cannot tell that from a texture that has not loaded,
 so a UI showing a reading has to say which of the two it means. And a texture
