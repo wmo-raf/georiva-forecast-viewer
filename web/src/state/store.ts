@@ -180,6 +180,9 @@ const symbolsModel = computed(() => (weather.value ? (source.value?.symbols_mode
 /** The loaded symbols are the selected Weather source's. */
 const symbolsCurrent = computed(() => !!symbolsModel.value && state.symbolsMatrix?.model === symbolsModel.value);
 
+/** The area the selected Weather source's towns were chosen from, once its town forecasts are in. */
+const symbolsBbox = computed(() => (symbolsCurrent.value ? (state.symbolsMatrix?.bbox ?? null) : null));
+
 /**
  * False from the moment the source changes until its own timeline has landed.
  * In Weather the timeline *is* the symbols': the run and times Forti answered for.
@@ -606,6 +609,8 @@ export function useViewer() {
     zone,
     runChoices,
     selectedRun,
+    symbolsModel,
+    symbolsBbox,
     symbolsToDraw,
     frameBounds,
     frameRequests,

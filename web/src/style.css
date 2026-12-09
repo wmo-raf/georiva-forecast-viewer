@@ -1478,3 +1478,278 @@ button {
     border-bottom-color: #000;
   }
 }
+
+/* ---- point forecast: popup and meteogram ---- */
+
+/* MapLibre's popup frame, in the panels' colours. Its tip is a border
+   triangle, so each anchor's tip is coloured on its own side. */
+.pointpop-frame .maplibregl-popup-content {
+  background: var(--fv-panel-solid);
+  color: var(--fv-fg);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  padding: 12px 14px;
+}
+
+.pointpop-frame.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.pointpop-frame.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.pointpop-frame.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--fv-panel-solid);
+}
+
+.pointpop-frame.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.pointpop-frame.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.pointpop-frame.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--fv-panel-solid);
+}
+
+.pointpop-frame.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--fv-panel-solid);
+}
+
+.pointpop-frame.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--fv-panel-solid);
+}
+
+.pointpop-frame .maplibregl-popup-close-button {
+  color: var(--fv-muted);
+  font-size: 18px;
+  padding: 2px 8px;
+  border-radius: 0 var(--fv-radius) 0 8px;
+}
+
+.pointpop-frame .maplibregl-popup-close-button:hover {
+  color: var(--fv-fg);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pointpop {
+  min-width: 200px;
+  font-size: 13px;
+}
+
+.pointpop__place {
+  font-weight: 700;
+  font-size: 14px;
+  padding-right: 20px;
+}
+
+.pointpop__when {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fv-muted);
+}
+
+.pointpop__state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--fv-muted);
+}
+
+.pointpop__state--error {
+  color: var(--fv-error);
+}
+
+.pointpop__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--fv-accent);
+  border-radius: 50%;
+  animation: fv-spin 0.8s linear infinite;
+}
+
+@keyframes fv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pointpop__spinner {
+    animation: none;
+  }
+}
+
+.pointpop__now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pointpop__icon {
+  flex: 0 0 auto;
+}
+
+.pointpop__rows {
+  flex: 1;
+  margin: 0;
+}
+
+.pointpop__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pointpop__row dt {
+  color: var(--fv-muted);
+}
+
+.pointpop__row dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The switch: off, since the popup only shows while the meteogram is. */
+.pointpop__switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--fv-border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pointpop__switch:hover:not(:disabled) {
+  background: rgba(47, 182, 201, 0.16);
+}
+
+.pointpop__switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pointpop__track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pointpop__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fv-fg);
+}
+
+/* The meteogram: the whole width of the bottom edge, over the day strip,
+   the corner column and the map's credit. It carries the icons' credit
+   itself, since the map's is under it. */
+.meteo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 7;
+  max-height: 60vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 16px 6px;
+  background: var(--fv-panel-solid);
+  border-top: 1px solid var(--fv-border);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+  /* The chart's own colours, set from the viewer's for its dark ground. */
+  --meteogram-text-color: var(--fv-fg);
+  --meteogram-muted-color: var(--fv-muted);
+  --meteogram-grid-color: rgba(255, 255, 255, 0.07);
+  --meteogram-divider-color: rgba(255, 255, 255, 0.16);
+  --meteogram-zero-line-color: rgba(255, 255, 255, 0.35);
+  --meteogram-hover-line-color: var(--fv-muted);
+  --meteogram-temp-color: #ff7a59;
+  --meteogram-precip-color: #4aa3ff;
+  --meteogram-wind-color: #5fd39a;
+  --meteogram-wind-gust-color: #5fd39a;
+  --meteogram-tooltip-bg: #1d2738;
+  --meteogram-tooltip-text: var(--fv-fg);
+}
+
+.meteo__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  margin-bottom: 4px;
+}
+
+.meteo__pin {
+  flex: 0 0 auto;
+  color: var(--fv-accent);
+}
+
+.meteo__place {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.meteo__from {
+  font-size: 12px;
+  color: var(--fv-muted);
+  white-space: nowrap;
+}
+
+.meteo__note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fv-muted);
+}
+
+.meteo__note--error {
+  color: var(--fv-error);
+}
+
+.meteo__close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fv-muted);
+  cursor: pointer;
+}
+
+.meteo__close:hover {
+  color: var(--fv-fg);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.meteo__credit {
+  margin: 2px 0 0;
+  font-size: 10px;
+  text-align: right;
+  color: var(--fv-muted);
+}
+
+.meteo__credit a {
+  color: inherit;
+}
+
+@media (max-width: 720px) {
+  .meteo__from {
+    display: none;
+  }
+}

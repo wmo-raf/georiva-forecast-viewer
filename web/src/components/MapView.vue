@@ -47,6 +47,13 @@
  * temperature and wind for the step on screen and its own name: the basemap's
  * name for the same place gives way (`spokenFor`), and every other basemap
  * name stays, so a country with no imported towns keeps all of its own.
+ *
+ * In Weather a click asks for the forecast at a place (`state/pointForecast.ts`):
+ * a town's own point and name when the click lands on its symbol, the clicked
+ * point otherwise. A pin marks it, and the map's popup carries `PointPopup`
+ * until the meteogram is switched on. While the meteogram covers the bottom
+ * of the screen (`bottomInset`), the map pans just enough to keep the pin
+ * above it.
  */
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 // MapLibre 6 is ESM-only and has no default export, so the namespace import.
@@ -54,7 +61,7 @@ import { MapLibreOverlay } from "@deck.gl/maplibre";
 // its worker from a real URL, which `import.meta.url` cannot resolve inside
 // Vite's module graph.
 import * as maplibregl from "maplibre-gl";
-import { setWorkerUrl, type FilterSpecification, type GeoJSONSource } from "maplibre-gl";
+import { setWorkerUrl, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
@@ -81,7 +88,9 @@ import { loadTexture, type Texture } from "../map/texture";
 import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, type Extent } from "../map/framing";
 import { serveWeatherIcons } from "../map/weatherIcons";
 import { attachMap } from "../map/zoom";
+import { usePointForecast, type Pick } from "../state/pointForecast";
 import { useViewer } from "../state/store";
+import PointPopup from "./PointPopup.vue";
 
 setWorkerUrl(workerUrl);
 
@@ -132,7 +141,14 @@ const HIGH_LOW = {
   textOutlineColor: [0, 0, 0, 255] as [number, number, number, number],
 };
 
-const props = defineProps<{ config: ViewerConfig }>();
+const props = withDefaults(
+  defineProps<{
+    config: ViewerConfig;
+    /** How much of the map's bottom edge something covers — the meteogram — in px. */
+    bottomInset?: number;
+  }>(),
+  { bottomInset: 0 },
+);
 const emit = defineEmits<{
   /** Every texture of the current step has settled — the frame is as drawn as it will get. */
   frameReady: [ready: boolean];
@@ -381,6 +397,76 @@ watch(
   repaint,
 );
 
+const point = usePointForecast();
+let pin: maplibregl.Marker | null = null;
+let popup: maplibregl.Popup | null = null;
+/** Where `PointPopup` is rendered: the map popup's content, made once. */
+const popupContent = shallowRef<HTMLElement | null>(null);
+
+/** Room left between the pin and the meteogram's top edge, in px. */
+const PIN_MARGIN = 56;
+
+/** A town when the click lands on one's symbol, else the clicked point. */
+function pickAt(event: MapMouseEvent): Pick | null {
+  if (!map) return null;
+  const [town] = map.getLayer(WEATHER_SYMBOLS_LAYER_ID)
+    ? map.queryRenderedFeatures(event.point, { layers: [WEATHER_SYMBOLS_LAYER_ID] })
+    : [];
+  if (town?.geometry.type === "Point") {
+    const [lon, lat] = town.geometry.coordinates;
+    const name = town.properties?.name;
+    return { lon, lat, name: typeof name === "string" && name ? name : null };
+  }
+  const { lng, lat } = event.lngLat.wrap();
+  return { lon: lng, lat, name: null };
+}
+
+function onClick(event: MapMouseEvent) {
+  const model = viewer.symbolsModel.value;
+  if (!viewer.weather.value || !model) return;
+  const place = pickAt(event);
+  if (place) point.pick(model, viewer.symbolsBbox.value, place);
+}
+
+/** Pan the least that puts the pin above whatever covers the map's bottom. */
+function keepPinClear() {
+  const where = point.state.pin;
+  if (!map || !where || props.bottomInset <= 0) return;
+  const clearBelow = map.getContainer().clientHeight - props.bottomInset - PIN_MARGIN;
+  const { y } = map.project([where.lon, where.lat]);
+  if (y > clearBelow) map.panBy([0, y - clearBelow], { duration: reducedMotion() ? 0 : 300 });
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+watch(
+  () => point.state.pin,
+  (where) => {
+    if (!map) return;
+    if (!where) {
+      pin?.remove();
+      pin = null;
+      return;
+    }
+    pin ??= new maplibregl.Marker({ color: "#2fb6c9" });
+    pin.setLngLat([where.lon, where.lat]).addTo(map);
+    keepPinClear();
+  },
+);
+
+watch(
+  () => [point.state.pin, point.popupOpen.value] as const,
+  ([where, open]) => {
+    if (!map || !popup) return;
+    if (where && open) popup.setLngLat([where.lon, where.lat]).addTo(map);
+    else popup.remove();
+  },
+);
+
+watch(() => props.bottomInset, keepPinClear);
+
 /** The place classes the label layers draw, as a filter on the basemap's own tiles. */
 const VALUED_PLACES = ["match", ["get", "class"], VALUED_CLASSES, true, false] as FilterSpecification;
 
@@ -530,6 +616,34 @@ onMounted(() => {
   // through `map/zoom.ts`.
   attachMap(map);
   serveWeatherIcons(map, drawSymbols);
+  map.on("click", onClick);
+  // A town's symbol says it can be clicked; anywhere else in Weather can be too,
+  // but the map keeps its own grab cursor there, for panning.
+  map.on("mouseenter", WEATHER_SYMBOLS_LAYER_ID, () => (map!.getCanvas().style.cursor = "pointer"));
+  map.on("mouseleave", WEATHER_SYMBOLS_LAYER_ID, () => (map!.getCanvas().style.cursor = ""));
+  const content = document.createElement("div");
+  popup = new maplibregl.Popup({
+    closeButton: true,
+    // A click elsewhere is the next pick, which moves this popup rather than closing it.
+    closeOnClick: false,
+    maxWidth: "280px",
+    className: "pointpop-frame",
+    // Clear of the pin's head, whichever side the popup opens on.
+    offset: {
+      center: [0, 0],
+      top: [0, 4],
+      "top-left": [0, 4],
+      "top-right": [0, 4],
+      bottom: [0, -38],
+      "bottom-left": [0, -38],
+      "bottom-right": [0, -38],
+      left: [14, -20],
+      right: [-14, -20],
+    },
+  }).setDOMContent(content);
+  // Its ✕, or Escape: the pin goes with it. A no-op once the meteogram is on.
+  popup.on("close", () => point.dismiss());
+  popupContent.value = content;
   // A gesture carries its DOM event; the toolbar's zoom says `byUser`. Our own
   // framing carries neither, so it never cancels itself.
   map.on("movestart", (event) => {
@@ -557,6 +671,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   attachMap(null);
   raster.shows.value = null;
+  pin?.remove();
+  popup?.remove();
+  pin = null;
+  popup = null;
   map?.remove();
   map = null;
   overlay = null;
@@ -566,4 +684,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="container" class="map"></div>
   <div v-if="showBusy" class="map-busy" role="progressbar" aria-label="Loading the map"></div>
+  <Teleport v-if="popupContent" :to="popupContent">
+    <PointPopup />
+  </Teleport>
 </template>

@@ -1,14 +1,32 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import DayStrip from "./components/DayStrip.vue";
 import Legend from "./components/Legend.vue";
 import MapView from "./components/MapView.vue";
+import MeteogramPanel from "./components/MeteogramPanel.vue";
 import ModelPanel from "./components/ModelPanel.vue";
 import Rail from "./components/Rail.vue";
 import Toolbar from "./components/Toolbar.vue";
+import { usePointForecast } from "./state/pointForecast";
 import { useViewer } from "./state/store";
 
 const viewer = useViewer();
+const point = usePointForecast();
+/** The meteogram panel's height while it is open, so the map can keep the pin above it. */
+const panelHeight = ref(0);
+
+// The point forecast is the Weather layer's: leaving Weather forgets it.
+watch(viewer.weather, (inWeather) => {
+  if (!inWeather) point.close();
+});
+// Another Weather model is asked for the same place.
+watch(viewer.symbolsModel, (model, previous) => {
+  if (model && previous && model !== previous) point.reload(model, viewer.symbolsBbox.value);
+});
+// The meteogram covers the day strip, play button and all: nothing plays under it.
+watch(point.panelOpen, (open) => {
+  if (open) viewer.setPlaying(false);
+});
 const frameReady = ref(false);
 const rasterError = ref<string | null>(null);
 const windError = ref<string | null>(null);
@@ -32,6 +50,7 @@ onMounted(viewer.load);
     <MapView
       v-if="viewer.state.catalogue"
       :config="viewer.state.catalogue.config"
+      :bottom-inset="point.panelOpen.value ? panelHeight : 0"
       @frame-ready="frameReady = $event"
       @raster-error="rasterError = $event"
       @wind-error="windError = $event"
@@ -60,6 +79,7 @@ onMounted(viewer.load);
           <Legend />
         </div>
       </footer>
+      <MeteogramPanel v-if="point.panelOpen.value" @height="panelHeight = $event" />
     </template>
   </div>
 </template>

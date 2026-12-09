@@ -80,7 +80,7 @@ export const WEATHER_SYMBOLS_LAYER_ID = "weather-symbols";
  * sources a visible layer reads, and the symbols layer is visible only in
  * Weather (`MapView.vue`).
  */
-const WEATHER_SYMBOLS_CREDIT =
+export const WEATHER_SYMBOLS_CREDIT =
   'Weather symbols © <a href="https://nrkno.github.io/yr-weather-symbols/" target="_blank" rel="noopener">Yr/NRK</a>, ' +
   '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>';
 
