@@ -400,6 +400,8 @@ watch(
 const point = usePointForecast();
 let pin: maplibregl.Marker | null = null;
 let popup: maplibregl.Popup | null = null;
+/** The popup is being closed by the viewer, not by the user. */
+let closingPopup = false;
 /** Where `PointPopup` is rendered: the map popup's content, made once. */
 const popupContent = shallowRef<HTMLElement | null>(null);
 
@@ -460,8 +462,16 @@ watch(
   () => [point.state.pin, point.popupOpen.value] as const,
   ([where, open]) => {
     if (!map || !popup) return;
-    if (where && open) popup.setLngLat([where.lon, where.lat]).addTo(map);
-    else popup.remove();
+    if (where && open) {
+      // Moved, not re-added: MapLibre's `addTo` removes an open popup first,
+      // and that `close` would read as the user dismissing it.
+      popup.setLngLat([where.lon, where.lat]);
+      if (!popup.isOpen()) popup.addTo(map);
+    } else if (popup.isOpen()) {
+      closingPopup = true;
+      popup.remove();
+      closingPopup = false;
+    }
   },
 );
 
@@ -642,7 +652,9 @@ onMounted(() => {
     },
   }).setDOMContent(content);
   // Its ✕, or Escape: the pin goes with it. A no-op once the meteogram is on.
-  popup.on("close", () => point.dismiss());
+  popup.on("close", () => {
+    if (!closingPopup) point.dismiss();
+  });
   popupContent.value = content;
   // A gesture carries its DOM event; the toolbar's zoom says `byUser`. Our own
   // framing carries neither, so it never cancels itself.
