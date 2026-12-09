@@ -35,6 +35,16 @@ export function placesUrl(model: string): string {
   return `/api/forecast/${encodeURIComponent(model)}/places/`;
 }
 
+/**
+ * One point out of a Forti model: a met.no locationforecast document, the
+ * meteogram's input. Four decimals, as met.no asks of its own clients — about
+ * ten metres, far finer than any model's grid — so two clicks a few pixels
+ * apart share one cached answer.
+ */
+export function pointForecastUrl(model: string, lat: number, lon: number): string {
+  return `/api/forecast/${encodeURIComponent(model)}/?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`;
+}
+
 export function edrCollectionUrl(source: Source): string {
   return `/api/edr/collections/${source.collection}/`;
 }

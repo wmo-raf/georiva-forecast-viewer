@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueUrl, edrCollectionUrl, encodedPreviewUrl, runsUrl, vectorPreviewUrl } from "./addresses";
+import { catalogueUrl, edrCollectionUrl, encodedPreviewUrl, pointForecastUrl, runsUrl, vectorPreviewUrl } from "./addresses";
 
 const source = {
   slug: "ifs",
@@ -17,6 +17,10 @@ const wind = { ...source, variable: undefined, u: "10u", v: "10v", version: "ef5
 describe("every address the viewer asks GeoRiva for", () => {
   it("the catalogue", () => {
     expect(catalogueUrl()).toBe("/api/forecast-viewer/");
+  });
+
+  it("one point out of a Forti model, at four decimals (about 10 m), so nearby clicks share a cached answer", () => {
+    expect(pointForecastUrl("ecmwf-ifs", -1.286389, 36.817223)).toBe("/api/forecast/ecmwf-ifs/?lat=-1.2864&lon=36.8172");
   });
 
   it("one variable's runs and its own steps, at the route's maximum for times (core #896)", () => {
