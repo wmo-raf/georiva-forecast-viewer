@@ -1,5 +1,7 @@
 /** What GeoRiva's public routes return, as far as the viewer reads them. */
 
+import type { OpeningView } from "../map/openingView";
+
 /** `GET /api/forecast-viewer/` — the plugin's catalogue. */
 export interface Catalogue {
   config: ViewerConfig;
@@ -32,7 +34,8 @@ export interface WeatherSource {
 export interface ViewerConfig {
   org: string;
   org_name: string;
-  default_view: { center: [number, number]; zoom: number };
+  /** Where the map opens, and where reset takes it back to (`map/openingView.ts`). */
+  default_view: OpeningView;
   /**
    * Draw the shore's shadow: true only when this organisation switched it on
    * *and* the pyramid is on the server's disk. The tiles are rendered there

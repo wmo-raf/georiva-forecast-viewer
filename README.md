@@ -45,7 +45,11 @@ GeoRiva's process and talks to it over public HTTP routes only.
 - **Binding** — which of a source's variables *is* a quantity. IFS `t2m` and
   WRF `t2` are one quantity through two bindings; IFS `10u`/`10v` and WRF
   `u10`/`v10` are one wind.
-- **Settings** — the opening view, per organisation. Not the basemap: the viewer
+- **Settings** — the opening view, per organisation: a centre and zoom, one or
+  more countries (the map fits the area covering them all, from GADM's extents),
+  or a box typed in as west, south, east, north. The server turns countries into
+  their box, so `default_view` is either `{"center", "zoom"}` or `{"bounds"}`.
+  The toolbar's reset button takes the map back there. Not the basemap: the viewer
   ships its own style (`web/src/map/basemap.ts`) in two built-in palettes, and
   neither can be replaced. **Grey**, a flat neutral grey with no ocean fill,
   chosen to carry value-encoded rasters and white wind trails, is what the
@@ -81,6 +85,7 @@ and *Settings → Forecast viewer settings*.
 ```json
 {
   "config": {"org": "kmd", "org_name": "KMD", "default_view": {"center": [20.0, 0.0], "zoom": 3.0}},
+  // or, opening on countries or a box: "default_view": {"bounds": [29.57, -4.72, 41.93, 5.06]}
   "quantities": [
     {"slug": "t2m", "name": "2 m temperature", "kind": "scalar", "sources": [
       {"slug": "ifs", "name": "ECMWF IFS", "catalog": "models", "collection": "ecmwf-ifs", "variable": "t2m",

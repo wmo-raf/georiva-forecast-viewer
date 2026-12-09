@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The map toolbar, in the corner column between the model picker and the
- * legend: zoom in, zoom out, settings and full screen, in one row at its own
+ * legend: zoom in, zoom out, reset view, settings and full screen, in one row at its own
  * width, right-aligned: a fixed step per tool, up to the column's width.
  *
  * Settings is one dropup holding everything about how the map is shown, in
@@ -31,11 +31,14 @@
  * fit, under a header — the title and the close button — pinned to its top. The cog carries no state of its own: the map shows what is
  * drawn.
  *
+ * Reset view takes the map back to where it opened, the operator's opening
+ * view (`map/openingView.ts`), and moves nothing but the camera.
+ *
  * Full screen covers the whole page, chrome included, and is left out where
  * the browser has no Fullscreen API (Safari on iPhone) rather than shown as a
  * button that can never work.
  */
-import { ChevronUp, Cog, Maximize, Minimize, Minus, Plus, X } from "lucide-vue-next";
+import { ChevronUp, Cog, House, Maximize, Minimize, Minus, Plus, X } from "lucide-vue-next";
 import { BASEMAPS } from "../map/basemap";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useZoom } from "../map/zoom";
@@ -342,6 +345,16 @@ onBeforeUnmount(() => {
         @click="zoom.zoomOut()"
       >
         <Minus :size="16" :stroke-width="2" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="tools__button"
+        title="Reset view"
+        aria-label="Reset view"
+        :disabled="!zoom.ready.value"
+        @click="zoom.resetView()"
+      >
+        <House :size="16" :stroke-width="1.75" aria-hidden="true" />
       </button>
       <button
         ref="cog"

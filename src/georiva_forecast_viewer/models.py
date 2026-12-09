@@ -18,9 +18,13 @@ a source is owned through its collection, like every core row; the settings
 are per Site, which is the organisation (core's ``GeoRivaSettings``).
 """
 
+import json
+
+from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django_countries.fields import CountryField
 from modelcluster.fields import ParentalKey
 from modelcluster.models import ClusterableModel
 from wagtail.admin.forms import WagtailAdminModelForm
@@ -30,7 +34,9 @@ from wagtail.contrib.settings.models import BaseSiteSetting, register_setting
 from georiva.organisations.access import organisation_of
 
 from .icons import validate_icon
+from .opening import BOUNDS_FIELDS, OpeningView, boxed_countries, country_box
 from .pressure import hpa_per_unit
+from .widgets import CountryPicker
 
 #: The three fields a binding may name a variable in.
 VARIABLE_FIELDS = ("variable", "u_variable", "v_variable")
@@ -277,9 +283,33 @@ class ForecastViewerSettingsForm(WagtailAdminModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        organisation = organisation_of(self.instance)
         self.fields["pressure_quantity"].queryset = Quantity.objects.filter(
-            organisation=organisation_of(self.instance), kind=Quantity.Kind.SCALAR
+            organisation=organisation, kind=Quantity.Kind.SCALAR
         )
+        # Only countries with a box: one without would be accepted and then
+        # open nowhere. ``clean`` refuses one posted anyway.
+        countries = self.fields["opening_countries"]
+        countries.choices = boxed_countries()
+        countries.widget = CountryPicker(choices=countries.choices)
+        # Switching to Countries finds the organisation's own already ticked.
+        # Initial only, so it is written once the form is saved, whichever way
+        # the map opens; it is not read unless Countries is chosen.
+        home = getattr(organisation, "country", None)
+        if not self.instance.opening_countries and home and country_box(home.code):
+            self.initial["opening_countries"] = [home.code]
+
+
+#: The centre-and-zoom fields, shown when the map opens on a centre and zoom.
+POINT_FIELDS = ("default_longitude", "default_latitude", "default_zoom")
+
+
+def _shown_for(way, field):
+    """``field``'s panel, shown only while the opening view is given ``way``."""
+    return FieldPanel(
+        field,
+        attrs={"data-w-rules-target": "show", "data-w-rules": json.dumps({"opening_view": [way.value]})},
+    )
 
 
 @register_setting(icon="globe")
@@ -296,9 +326,28 @@ class ForecastViewerSettings(BaseSiteSetting):
 
     base_form_class = ForecastViewerSettingsForm
 
+    #: How the opening view is given (``opening.py``). Only the chosen way's
+    #: fields are read; the others keep what they hold, so switching back finds
+    #: them as they were.
+    opening_view = models.CharField(
+        max_length=20,
+        choices=OpeningView.choices,
+        default=OpeningView.POINT,
+        verbose_name="Open the map on",
+    )
     default_longitude = models.FloatField(default=20.0, help_text="Centre of the map when the viewer opens.")
     default_latitude = models.FloatField(default=0.0, help_text="Centre of the map when the viewer opens.")
     default_zoom = models.FloatField(default=3.0, help_text="Zoom level when the viewer opens.")
+    opening_countries = CountryField(
+        multiple=True,
+        blank=True,
+        verbose_name="Countries",
+        help_text="The map opens on the area covering every country chosen.",
+    )
+    opening_west = models.FloatField(null=True, blank=True, verbose_name="West", help_text="Longitude, -180 to 180.")
+    opening_south = models.FloatField(null=True, blank=True, verbose_name="South", help_text="Latitude, -90 to 90.")
+    opening_east = models.FloatField(null=True, blank=True, verbose_name="East", help_text="Longitude, -180 to 180.")
+    opening_north = models.FloatField(null=True, blank=True, verbose_name="North", help_text="Latitude, -90 to 90.")
     #: The one piece of the basemap an operator may switch, because it is the
     #: one piece that is not shipped. The tiles are rendered on the machine
     #: that serves them (``georiva render_shore_shadow``), so the honest
@@ -360,8 +409,18 @@ class ForecastViewerSettings(BaseSiteSetting):
 
     panels = [
         MultiFieldPanel(
-            [FieldPanel("default_longitude"), FieldPanel("default_latitude"), FieldPanel("default_zoom")],
+            [
+                FieldPanel("opening_view", widget=forms.RadioSelect),
+                *(_shown_for(OpeningView.POINT, field) for field in POINT_FIELDS),
+                _shown_for(OpeningView.COUNTRIES, "opening_countries"),
+                *(_shown_for(OpeningView.BOUNDS, field) for field in BOUNDS_FIELDS),
+            ],
             heading="Opening view",
+            help_text="Where the map is when the viewer opens, and where its reset button takes it back to.",
+            # Wagtail's own rules controller: each field below shows only for
+            # the way it belongs to. Hidden fields are still posted, so their
+            # values are kept.
+            attrs={"data-controller": "w-rules", "data-action": "change->w-rules#resolve"},
         ),
         FieldPanel("shore_shadow"),
         MultiFieldPanel(
@@ -378,12 +437,49 @@ class ForecastViewerSettings(BaseSiteSetting):
         verbose_name = "Forecast viewer settings"
 
     def clean(self):
+        super().clean()
+        self._clean_opening_view()
+        self._clean_pressure_overlay()
+
+    def _clean_opening_view(self):
+        """The chosen way's fields are set and make sense; the others are not looked at.
+
+        A box is west to east and south to north, so one crossing the
+        antimeridian (west greater than east) is refused rather than read as
+        the long way round the world.
+        """
+        if self.opening_view == OpeningView.COUNTRIES:
+            if not self.opening_countries:
+                raise ValidationError({"opening_countries": "Choose at least one country."})
+            boxless = [country.name for country in self.opening_countries if not country_box(country.code)]
+            if boxless:
+                raise ValidationError({"opening_countries": f"No known extent for {', '.join(boxless)}."})
+        elif self.opening_view == OpeningView.BOUNDS:
+            self._clean_bounds()
+
+    def _clean_bounds(self):
+        errors = {}
+        for field, limit in zip(BOUNDS_FIELDS, (180, 90, 180, 90), strict=True):
+            edge = getattr(self, field)
+            if edge is None:
+                errors[field] = "Required for custom bounds."
+            elif not -limit <= edge <= limit:
+                errors[field] = f"Between -{limit} and {limit}."
+        if errors:
+            raise ValidationError(errors)
+        if self.opening_west >= self.opening_east:
+            errors["opening_east"] = "East must be greater than west. A box across the antimeridian is not supported."
+        if self.opening_south >= self.opening_north:
+            errors["opening_north"] = "North must be greater than south."
+        if errors:
+            raise ValidationError(errors)
+
+    def _clean_pressure_overlay(self):
         """The overlay is one of this organisation's scalars, and every variable bound to it is a pressure.
 
         The binding refuses a non-pressure variable once the quantity is named
         here; this is the other order, a quantity already bound being named.
         """
-        super().clean()
         quantity = self.pressure_quantity
         if quantity is None:
             return

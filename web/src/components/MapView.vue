@@ -87,6 +87,7 @@ import { spokenFor } from "../map/symbols";
 import { loadTexture, type Texture } from "../map/texture";
 import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, type Extent } from "../map/framing";
 import { serveWeatherIcons } from "../map/weatherIcons";
+import { openingOptions, resetMove } from "../map/openingView";
 import { attachMap } from "../map/zoom";
 import { usePointForecast, type Pick } from "../state/pointForecast";
 import { useViewer } from "../state/store";
@@ -591,28 +592,47 @@ function viewExtent(): Extent | null {
   return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
 }
 
+/** The room the chrome leaves for a fitted box, as the page is laid out now. */
+function chromePadding() {
+  const rail = document.getElementById("layers-menu");
+  return fitPadding({
+    narrow: window.matchMedia?.(NARROW).matches ?? false,
+    railOpen: !!rail && rail.offsetParent !== null,
+  });
+}
+
+function prefersLessMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
 function frame() {
   const bounds = viewer.frameBounds.value;
   const view = viewExtent();
   if (!map || !bounds || !view) return;
   const target = framer.arrived(view, bounds);
   if (!target) return;
-  const rail = document.getElementById("layers-menu");
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   map.fitBounds(
     [
       [target[0], target[1]],
       [target[2], target[3]],
     ],
     {
-      padding: fitPadding({
-        narrow: window.matchMedia?.(NARROW).matches ?? false,
-        railOpen: !!rail && rail.offsetParent !== null,
-      }),
+      padding: chromePadding(),
       maxZoom: FIT_MAX_ZOOM,
-      duration: reduced ? 0 : FIT_DURATION_MS,
+      duration: prefersLessMotion() ? 0 : FIT_DURATION_MS,
     },
   );
+}
+
+/**
+ * The toolbar's reset: back to the opening view. Said to be the user's, like
+ * the zoom buttons, so a framing still pending gives way to it.
+ */
+function resetView() {
+  if (!map) return;
+  const move = resetMove(props.config.default_view, chromePadding(), prefersLessMotion());
+  if ("fit" in move) map.fitBounds(move.fit, move.options, { byUser: true });
+  else map.easeTo(move.ease, { byUser: true });
 }
 
 watch(viewer.frameRequests, () => {
@@ -635,13 +655,13 @@ onMounted(() => {
     // The shadow is in the style only if this organisation switched it on and
     // the server it came from has the tiles; the catalogue answers both as one.
     style: viewerBasemap({ shoreShadow: props.config.shore_shadow, basemap: viewer.basemap.value }),
-    center: props.config.default_view.center,
-    zoom: props.config.default_view.zoom,
+    // At once: a box is fitted clear of the chrome as the page is laid out now.
+    ...openingOptions(props.config.default_view, chromePadding()),
     attributionControl: { compact: true },
   });
   // No NavigationControl: zoom lives in the toolbar, which drives this map
   // through `map/zoom.ts`.
-  attachMap(map);
+  attachMap(map, resetView);
   serveWeatherIcons(map, drawSymbols);
   map.on("click", onClick);
   // A town's symbol says it can be clicked; anywhere else in Weather can be too,
