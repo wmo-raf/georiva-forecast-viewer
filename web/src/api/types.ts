@@ -5,8 +5,18 @@ import type { OpeningView } from "../map/openingView";
 /** `GET /api/forecast-viewer/` — the plugin's catalogue. */
 export interface Catalogue {
   config: ViewerConfig;
+  /** Every model the caller may be served, in the operator's order: the model picker's list. */
+  sources: ModelEntry[];
   quantities: Quantity[];
   weather: WeatherLayer;
+}
+
+/** A model as the picker lists it; each quantity carries its bindings to it. */
+export interface ModelEntry {
+  slug: string;
+  name: string;
+  /** A short tag beside the name, e.g. "9 km"; may be blank. */
+  descriptor: string;
 }
 
 /**

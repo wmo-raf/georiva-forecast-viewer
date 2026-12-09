@@ -67,10 +67,7 @@ def describe_weather(request, settings):
     in source order — the same visibility rule as the bindings, applied to the
     sources directly, since a source draws Weather whatever quantities it binds.
     """
-    sources = scope_rows(
-        request,
-        ForecastSource.objects.filter(collection__in=Collection.objects.visible_to(request)).exclude(symbols_model=""),
-    ).select_related("collection__catalog")
+    sources = visible_sources(request).exclude(symbols_model="").select_related("collection__catalog")
     return {
         "label": settings.weather_label,
         "opens": settings.weather_opens,
@@ -86,6 +83,23 @@ def describe_weather(request, settings):
             for source in sources.order_by("order", "name")
         ],
     }
+
+
+def visible_sources(request):
+    """This organisation's sources on collections ``request`` may be served."""
+    return scope_rows(request, ForecastSource.objects.filter(collection__in=Collection.objects.visible_to(request)))
+
+
+def describe_sources(request):
+    """Every model this caller may be served, in the operator's order: the model picker's list.
+
+    The quantities carry each source again with its bindings; this list is only
+    who the models are and where each stands, which no quantity's list can say.
+    """
+    return [
+        {"slug": source.slug, "name": source.name, "descriptor": source.descriptor}
+        for source in visible_sources(request).order_by("order", "name")
+    ]
 
 
 def visible_bindings(request):
@@ -190,6 +204,7 @@ class CatalogueView(APIView):
         response = Response(
             {
                 "config": describe_config(organisation, settings),
+                "sources": describe_sources(request),
                 "quantities": describe_quantities(request, settings),
                 "weather": describe_weather(request, settings),
             }

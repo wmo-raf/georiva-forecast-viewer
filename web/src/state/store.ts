@@ -525,10 +525,17 @@ function pickQuantity(slug: string) {
   state.selection = selectQuantity(scalarView.value, state.selection, slug);
 }
 
+/**
+ * Another model opens on its latest run at its first step, on the quantity on
+ * the map when it draws it, else on its own first. A quantity picked in the
+ * rail that moves the model keeps the moment instead (`pickQuantity`).
+ */
 function pickSource(slug: string) {
-  // Another model opens on its latest run at its first step.
+  if (!scalarView.value || !state.selection) return;
   carried = null;
-  if (scalarView.value && state.selection) state.selection = selectSource(scalarView.value, state.selection, slug);
+  const next = selectSource(scalarView.value, state.selection, slug);
+  if (isWeather(next.quantity) !== weather.value) state.playing = false;
+  state.selection = next;
 }
 
 /** Changes some of the wind settings; the caller is the dropup, whose controls keep each in range. */
