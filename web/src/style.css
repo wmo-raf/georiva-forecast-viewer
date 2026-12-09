@@ -1780,11 +1780,11 @@ button {
 
 .pulse-pin__ring {
   background: var(--fv-accent);
-  animation: fv-pulse-ring 5s ease-out infinite;
+  animation: fv-pulse-ring 4s ease-out infinite;
 }
 
 .pulse-pin__ring--late {
-  animation-delay: 2.5s;
+  animation-delay: 2s;
 }
 
 @keyframes fv-pulse-ring {
