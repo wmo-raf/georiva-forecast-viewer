@@ -131,10 +131,63 @@ describe("buildMeteogramLayout", () => {
     expect(layout.dayHeaders.length).toBe(layout.dayDividers.length + 1);
   });
 
-  it("produces labelled axis ticks", () => {
-    expect(layout.tempAxisTicks.every((t) => t.value % 4 === 0)).toBe(true);
+  it("produces labelled axis ticks on whole steps", () => {
+    const step = layout.tempAxisTicks[1]!.value - layout.tempAxisTicks[0]!.value;
+    expect([1, 2, 4, 5, 10]).toContain(step);
+    expect(layout.tempAxisTicks.every((t) => Math.abs(t.value % step) === 0)).toBe(true);
     expect(layout.tempAxisTicks[0]?.label).toMatch(/°$/);
-    expect(layout.precipAxisTicks.length).toBeGreaterThan(1);
+  });
+
+  it("gives every row one height, 7 rows of temperature and 3 of wind", () => {
+    const spacing = (ticks: { y: number }[]) => ticks.slice(1).map((t, i) => Math.abs(t.y - ticks[i]!.y));
+    expect(layout.tempAxisTicks).toHaveLength(8);
+    expect(layout.windAxisTicks).toHaveLength(4);
+    for (const gap of [...spacing(layout.tempAxisTicks), ...spacing(layout.windAxisTicks)])
+      expect(gap).toBeCloseTo(20, 6);
+    expect(layout.windAxisTicks[0]!.value).toBe(0);
+  });
+
+  it("puts the precipitation labels on the temperature rows", () => {
+    expect(layout.precipAxisTicks.map((t) => t.y)).toEqual(layout.tempAxisTicks.map((t) => t.y));
+    expect(layout.precipAxisTicks[0]!.value).toBe(0);
+    const tallest = Math.max(...points.map((p) => p.precipitation ?? 0));
+    expect(layout.precipAxisTicks.at(-1)!.value).toBeGreaterThanOrEqual(tallest);
+  });
+
+  it("keeps the icons in the rows above the highest temperature", () => {
+    const peak = Math.max(...points.map((p) => p.temperature ?? -Infinity));
+    const peakRow = layout.tempAxisTicks.findIndex((t) => t.value >= peak);
+    expect(layout.tempAxisTicks.length - 1 - peakRow).toBeGreaterThanOrEqual(2);
+  });
+
+  it("labels hours at forecast times only, never overlapping", () => {
+    const times = new Set(points.map((p) => p.t));
+    for (const tick of layout.hourTicks) expect(times.has(tick.t)).toBe(true);
+    const xs = layout.hourTicks.map((t) => t.x);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(28);
+  });
+
+  it("cuts the plot into day and night columns at the point's sunrise and sunset", () => {
+    const located = buildMeteogramLayout(points, {
+      width: 1000,
+      timeZone: "Africa/Nairobi",
+      location: { lat: -1.29, lon: 36.82 },
+    })!;
+    const columns = located.daylight;
+    expect(columns.length).toBeGreaterThan(4);
+    expect(columns[0]!.x).toBeCloseTo(located.plotLeft, 6);
+    const last = columns.at(-1)!;
+    expect(last.x + last.width).toBeCloseTo(located.plotRight, 6);
+    for (let i = 1; i < columns.length; i++) expect(columns[i]!.night).toBe(!columns[i - 1]!.night);
+    expect(located.sunLines).toEqual(columns.slice(1).map((c) => c.x));
+    // Local midnight is night.
+    const midnight = located.dayDividers[0]!.x;
+    expect(columns.find((c) => c.x <= midnight && midnight < c.x + c.width)!.night).toBe(true);
+  });
+
+  it("draws no columns, and no vertical lines, without a location", () => {
+    expect(layout.daylight).toEqual([]);
+    expect(layout.sunLines).toEqual([]);
   });
 
   it("breaks the line at missing values instead of bridging them", () => {

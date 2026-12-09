@@ -1,4 +1,4 @@
-import { HOUR_MS, dayBoundaries, formatDayLabel, formatHourLabel, getZonedParts, localHourTicks } from "./timeAxis";
+import { HOUR_MS, dayBoundaries, formatDayLabel, getZonedParts } from "./timeAxis";
 import type { ForecastPoint } from "./types";
 
 export interface TimeLayoutInput {
@@ -9,10 +9,6 @@ export interface TimeLayoutInput {
   gutterRight: number;
   timeZone: string;
   locale: string;
-  /** Base spacing of hour labels in local hours. It widens automatically when the chart is narrow. */
-  hourTickStrideHours: number;
-  /** Minimum horizontal distance between hour labels. */
-  minHourTickPx?: number;
   /** A day label is hidden when its day is narrower than this. */
   minDayLabelPx?: number;
 }
@@ -41,19 +37,15 @@ export interface TimeLayout {
   plotWidth: number;
   xAt: (t: number) => number;
   timeAt: (x: number) => number;
-  hourTicks: HourTickLayout[];
   /** One entry per local day, starting with the day the chart begins in. */
   dayHeaders: DayHeaderLayout[];
   /** x of every day change after the first. */
   dayDividers: { t: number; x: number }[];
 }
 
-const STRIDE_MULTIPLIERS = [1, 2, 4, 8];
-
 /** The meteogram's x axis: time, not index. */
 export function buildTimeLayout(input: TimeLayoutInput): TimeLayout {
   const { t0, t1, width, gutterLeft, gutterRight, timeZone, locale } = input;
-  const minHourTickPx = input.minHourTickPx ?? 28;
   const minDayLabelPx = input.minDayLabelPx ?? 44;
 
   const plotLeft = gutterLeft;
@@ -64,23 +56,7 @@ export function buildTimeLayout(input: TimeLayoutInput): TimeLayout {
   const xAt = (t: number) => plotLeft + ((t - t0) / span) * plotWidth;
   const timeAt = (x: number) => t0 + ((x - plotLeft) / plotWidth) * span;
 
-  // Widen the hour stride (3h -> 6h -> 12h ...) until the labels have room.
-  const pxPerHour = plotWidth / (span / HOUR_MS);
-  const baseStride = Math.max(1, Math.round(input.hourTickStrideHours));
-  const multiplier =
-    STRIDE_MULTIPLIERS.find((m) => pxPerHour * baseStride * m >= minHourTickPx) ??
-    (STRIDE_MULTIPLIERS[STRIDE_MULTIPLIERS.length - 1] as number);
-  const stride = baseStride * multiplier;
-
   const boundaries = dayBoundaries(t0, t1, timeZone);
-  const boundarySet = new Set(boundaries.map((b) => b.t));
-
-  const hourTicks = localHourTicks(t0, t1, timeZone, stride).map((h) => ({
-    t: h.t,
-    x: xAt(h.t),
-    label: formatHourLabel(h.t, timeZone, locale),
-    isDayStart: boundarySet.has(h.t),
-  }));
 
   const starts = [t0, ...boundaries.map((b) => b.t)];
   const dayHeaders = starts.map((t, i) => {
@@ -104,7 +80,6 @@ export function buildTimeLayout(input: TimeLayoutInput): TimeLayout {
     plotWidth,
     xAt,
     timeAt,
-    hourTicks,
     dayHeaders,
     dayDividers: boundaries.map((b) => ({ t: b.t, x: xAt(b.t) })),
   };

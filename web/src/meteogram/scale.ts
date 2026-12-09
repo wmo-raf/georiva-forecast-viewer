@@ -51,3 +51,48 @@ export function buildAxisTicks(min: number, max: number, opts: AxisTickOptions =
   }
   return ticks;
 }
+
+export interface FitRowsOptions {
+  /** How many rows the axis has: its height is `rows` steps. */
+  rows: number;
+  /** The steps to try, finest first. Past the last, 1-2-5 steps continue. */
+  steps: readonly number[];
+  /** Rows kept clear above the data, for what is drawn over it (the weather icons). */
+  headroomRows?: number;
+  /** The axis starts at zero (precipitation, wind), rather than where the data does. */
+  zeroBased?: boolean;
+}
+
+/** The next 1-2-5 step after `step`. */
+function nextNiceStep(step: number): number {
+  const pow = Math.pow(10, Math.floor(Math.log10(step) + 1e-9));
+  const frac = step / pow;
+  return (frac < 2 - 1e-9 ? 2 : frac < 5 - 1e-9 ? 5 : 10) * pow;
+}
+
+/**
+ * An axis of `rows` equal rows, every row line a whole multiple of the step:
+ * the finest step whose rows hold [min, max] below the headroom. Fixed rows
+ * keep the chart one height whatever the place, and whole steps make every
+ * gridline a round value. A range smaller than its rows sits centred in them,
+ * unless the axis is zero-based.
+ */
+export function fitRows(
+  min: number,
+  max: number,
+  { rows, steps, headroomRows = 0, zeroBased = false }: FitRowsOptions,
+): { lo: number; step: number; hi: number } {
+  const dataRows = Math.max(1, rows - headroomRows);
+  const tidy = (v: number) => Math.round(v * 1e9) / 1e9 + 0; // + 0 turns -0 into 0
+  let step = steps[0] ?? 1;
+  for (let i = 0; i < 200; i++) {
+    let lo = zeroBased ? 0 : Math.floor(min / step + 1e-9) * step;
+    const used = Math.ceil((max - lo) / step - 1e-9);
+    if (used <= dataRows) {
+      if (!zeroBased) lo -= Math.floor((dataRows - Math.max(used, 1)) / 2) * step;
+      return { lo: tidy(lo), step, hi: tidy(lo + rows * step) };
+    }
+    step = i + 1 < steps.length ? steps[i + 1]! : nextNiceStep(step);
+  }
+  return { lo: min, step: (max - min) / dataRows, hi: min + ((max - min) / dataRows) * rows };
+}

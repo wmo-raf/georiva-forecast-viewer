@@ -68,6 +68,18 @@ describe("Meteogram", () => {
     expect(wrapper.findAll("circle.meteogram__symbol-missing").length).toBeGreaterThan(5);
   });
 
+  it("tints the nights at the forecast's own point, in both panels", async () => {
+    wrapper = mount(Meteogram, { props: { ...base, width: 900, timeZone: "Africa/Nairobi" } });
+    const nights = wrapper.findAll("rect.meteogram__night");
+    expect(nights.length).toBeGreaterThan(4);
+    expect(nights.length % 2).toBe(0);
+    expect(wrapper.findAll(".meteogram__vgrid line").length).toBeGreaterThan(4);
+
+    await wrapper.setProps({ forecast: { ...forecast, geometry: undefined } });
+    expect(wrapper.findAll("rect.meteogram__night")).toHaveLength(0);
+    expect(wrapper.findAll(".meteogram__vgrid line")).toHaveLength(0);
+  });
+
   it("re-lays out when width changes", async () => {
     wrapper = mount(Meteogram, { props: { ...base, width: 700 } });
     expect(wrapper.find("svg").attributes("viewBox")).toMatch(/^0 0 700 /);

@@ -55,7 +55,14 @@ const labels = LABELS;
 
 const points = computed(() => normalizeForecast(props.forecast, { hours: props.hours }));
 
+/** The forecast's own point, which sunrise and sunset are reckoned for: GeoJSON's [lon, lat]. */
+const location = computed(() => {
+  const [lon, lat] = props.forecast?.geometry?.coordinates ?? [];
+  return typeof lon === "number" && typeof lat === "number" ? { lat, lon } : null;
+});
+
 const { layout, indexAtX } = useMeteogramLayout(points, () => ({
+  location: location.value,
   ...props.layoutOptions,
   width: chartWidth.value,
   timeZone: props.timeZone,
@@ -122,7 +129,29 @@ const ariaLabel = computed(() =>
           </symbol>
         </defs>
 
-        <!-- Day labels and dividers -->
+        <!-- Night columns, sunset to sunrise, under everything else in both panels -->
+        <g class="meteogram__nights">
+          <template v-for="column in layout.daylight" :key="'night-' + column.x">
+            <template v-if="column.night">
+              <rect
+                class="meteogram__night"
+                :x="column.x"
+                :y="layout.topGraphTop"
+                :width="column.width"
+                :height="layout.topGraphBottom - layout.topGraphTop"
+              />
+              <rect
+                class="meteogram__night"
+                :x="column.x"
+                :y="layout.bottomGraphTop"
+                :width="column.width"
+                :height="layout.bottomGraphBottom - layout.bottomGraphTop"
+              />
+            </template>
+          </template>
+        </g>
+
+        <!-- Day labels and dividers: local midnight, dashed, so it never reads as a column edge -->
         <g class="meteogram__days">
           <template v-for="(day, i) in layout.dayHeaders" :key="'day-' + day.t">
             <line
@@ -154,17 +183,24 @@ const ariaLabel = computed(() =>
           </text>
         </g>
 
-        <!-- Vertical gridlines across both graphs -->
+        <!-- Vertical gridlines: the sunrises and sunsets that bound the columns, in each panel -->
         <g class="meteogram__vgrid">
-          <line
-            v-for="tick in layout.hourTicks"
-            :key="'vgrid-' + tick.t"
-            :x1="tick.x"
-            :x2="tick.x"
-            :y1="layout.topGraphTop"
-            :y2="layout.bottomGraphBottom"
-            class="meteogram__gridline meteogram__gridline--vertical"
-          />
+          <template v-for="x in layout.sunLines" :key="'sun-' + x">
+            <line
+              :x1="x"
+              :x2="x"
+              :y1="layout.topGraphTop"
+              :y2="layout.topGraphBottom"
+              class="meteogram__gridline meteogram__gridline--vertical"
+            />
+            <line
+              :x1="x"
+              :x2="x"
+              :y1="layout.bottomGraphTop"
+              :y2="layout.bottomGraphBottom"
+              class="meteogram__gridline meteogram__gridline--vertical"
+            />
+          </template>
         </g>
 
         <!-- Frame: side borders and a baseline, one box per graph -->
@@ -386,6 +422,14 @@ const ariaLabel = computed(() =>
   stroke-width: 1;
 }
 
+.meteogram__day-divider {
+  stroke-dasharray: 3 3;
+}
+
+.meteogram__night {
+  fill: var(--meteogram-night-color, rgba(0, 0, 0, 0.06));
+}
+
 .meteogram__day-label {
   font-size: 12px;
   font-weight: 600;
@@ -414,7 +458,7 @@ const ariaLabel = computed(() =>
 }
 
 .meteogram__gridline--vertical {
-  opacity: 0.6;
+  stroke: var(--meteogram-divider-color, #d0d0d0);
 }
 
 .meteogram__wind-arrow {

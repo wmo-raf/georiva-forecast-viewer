@@ -1,8 +1,10 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from "vue";
 import type { ForecastPoint } from "./types";
-import { linearScale, buildAxisTicks, resolveStride, formatTickValue } from "./scale";
+import { fitRows, formatTickValue, linearScale } from "./scale";
 import { monotonePath, type XY } from "./path";
 import { nearestPointIndex } from "./normalize";
+import { daylightSpans } from "./sun";
+import { dayKey, formatHourLabel } from "./timeAxis";
 import {
   buildTimeLayout,
   decimateByPixels,
@@ -18,18 +20,28 @@ export interface MeteogramLayoutOptions {
   locale: string;
   dayHeaderHeight: number;
   hourTickHeight: number;
-  topGraphHeight: number;
+  /** One row's height, in both panels: every row of the chart is this tall. */
+  rowHeight: number;
+  /** Rows in the temperature and precipitation panel; the top ones are kept for the weather icons. */
+  tempRows: number;
+  /** Rows in the wind panel. */
+  windRows: number;
   gapHeight: number;
-  bottomGraphHeight: number;
   axisGutter: number;
   axisGutterRight: number;
   bottomPadding: number;
   windArrowRowHeight: number;
   iconSize: number;
   iconGap: number;
+  /** Hourly steps get a label or an icon only on local hours that are a multiple of this. */
   hourTickStrideHours: number;
-  /** Fixed step of the temperature axis, in degrees. */
-  tempStride: number;
+  /** Minimum px between two hour labels. */
+  minHourTickPx: number;
+  /**
+   * The forecast's point, for sunrise and sunset: the plot is cut into day and
+   * night columns there. Without one the plot has no vertical lines.
+   */
+  location: { lat: number; lon: number } | null;
   /** Minimum px between two weather icons. */
   minIconSpacing: number;
   /** Minimum px between two wind arrows. */
@@ -42,9 +54,10 @@ export const DEFAULT_METEOGRAM_OPTIONS: MeteogramLayoutOptions = {
   locale: "en",
   dayHeaderHeight: 24,
   hourTickHeight: 20,
-  topGraphHeight: 140,
+  rowHeight: 20,
+  tempRows: 7,
+  windRows: 3,
   gapHeight: 36,
-  bottomGraphHeight: 70,
   axisGutter: 46,
   axisGutterRight: 42,
   bottomPadding: 14,
@@ -52,7 +65,8 @@ export const DEFAULT_METEOGRAM_OPTIONS: MeteogramLayoutOptions = {
   iconSize: 32,
   iconGap: 6,
   hourTickStrideHours: 3,
-  tempStride: 4,
+  minHourTickPx: 28,
+  location: null,
   minIconSpacing: 34, // icon size + 2px: 6-hourly steps at ~6 px/h land just above this
   minArrowSpacing: 24,
 };
@@ -86,6 +100,18 @@ export interface WindArrowLayout {
   direction: number;
 }
 
+/** One day or night column of the plot, between a sunrise and a sunset. */
+export interface DaylightColumn {
+  x: number;
+  width: number;
+  night: boolean;
+}
+
+/** Steps tried for each axis, finest first (`fitRows`). */
+const TEMP_STEPS = [1, 2, 4, 5, 10];
+const PRECIP_STEPS = [0.5, 1, 2, 5, 10];
+const WIND_STEPS = [1, 2, 5, 10];
+
 export interface MeteogramLayout {
   points: readonly ForecastPoint[];
   width: number;
@@ -107,6 +133,10 @@ export interface MeteogramLayout {
   dayHeaders: DayHeaderLayout[];
   dayDividers: { t: number; x: number }[];
   hourTicks: HourTickLayout[];
+  /** The plot cut at every sunrise and sunset; empty without a location. */
+  daylight: DaylightColumn[];
+  /** x of every sunrise and sunset inside the plot: the grid's vertical lines. */
+  sunLines: number[];
   temperaturePath: string;
   tempZeroY: number | null;
   windSpeedPath: string;
@@ -145,19 +175,17 @@ function segmentedPath(
   return parts.join(" ");
 }
 
-function axisTicks(
-  min: number,
-  max: number,
+/** A label on every row line of an axis fitted by `fitRows`. */
+function rowTicks(
+  axis: { lo: number; step: number },
+  rows: number,
   yAt: (v: number) => number,
-  opts: { stride?: number; targetTicks?: number },
-  fmt: (v: number, stride: number) => string,
+  fmt: (v: number, step: number) => string,
 ): AxisTickLayout[] {
-  const stride = resolveStride(min, max, opts);
-  return buildAxisTicks(min, max, { ...opts, stride }).map((value) => ({
-    value,
-    y: yAt(value),
-    label: fmt(value, stride),
-  }));
+  return Array.from({ length: rows + 1 }, (_, i) => {
+    const value = Math.round((axis.lo + i * axis.step) * 1e9) / 1e9 + 0;
+    return { value, y: yAt(value), label: fmt(value, axis.step) };
+  });
 }
 
 export function buildMeteogramLayout(
@@ -177,38 +205,37 @@ export function buildMeteogramLayout(
     gutterRight: o.axisGutterRight,
     timeZone: o.timeZone,
     locale: o.locale,
-    hourTickStrideHours: o.hourTickStrideHours,
   });
   const { xAt, plotRight } = time;
 
   const topGraphTop = o.dayHeaderHeight + o.hourTickHeight;
-  const topGraphBottom = topGraphTop + o.topGraphHeight;
+  const topGraphBottom = topGraphTop + o.tempRows * o.rowHeight;
   const bottomGraphTop = topGraphBottom + o.gapHeight;
-  const bottomGraphBottom = bottomGraphTop + o.bottomGraphHeight;
+  const bottomGraphBottom = bottomGraphTop + o.windRows * o.rowHeight;
   const windArrowRowTop = bottomGraphBottom + o.bottomPadding;
   const windArrowRowCenterY = windArrowRowTop + o.windArrowRowHeight / 2;
   const totalHeight = windArrowRowTop + o.windArrowRowHeight;
 
-  // Temperature: headroom above the peak for the icons that ride the curve,
-  // and a smaller cushion below so the line does not hug the bottom edge.
+  // Every axis is whole rows of one height, each row line a whole step. The
+  // temperature keeps rows clear above its peak for the icons that ride it.
   const temps = points.map((p) => p.temperature).filter((v): v is number => v != null);
-  const tempMin = temps.length ? Math.min(...temps) : 0;
-  const tempMax = temps.length ? Math.max(...temps) : 1;
-  const tempSpan = Math.max(tempMax - tempMin, 1);
-  const bottomPad = tempSpan * 0.15;
-  const roughPxPerUnit = o.topGraphHeight / (tempSpan + bottomPad * 2);
-  const topPad = (o.iconSize + o.iconGap) / roughPxPerUnit;
-  const tempDomain: [number, number] = [tempMin - bottomPad, tempMax + topPad];
-  const tempY = linearScale(tempDomain, [topGraphBottom, topGraphTop]);
-  const tempZeroY = tempDomain[0] <= 0 && tempDomain[1] >= 0 ? tempY(0) : null;
+  const tempAxis = fitRows(temps.length ? Math.min(...temps) : 0, temps.length ? Math.max(...temps) : 1, {
+    rows: o.tempRows,
+    steps: TEMP_STEPS,
+    headroomRows: Math.ceil((o.iconSize + o.iconGap) / o.rowHeight),
+  });
+  const tempY = linearScale([tempAxis.lo, tempAxis.hi], [topGraphBottom, topGraphTop]);
+  const tempZeroY = tempAxis.lo <= 0 && tempAxis.hi >= 0 ? tempY(0) : null;
 
-  // Precipitation shares the top graph, zero-based.
-  const precipCeiling = Math.max(1, ...points.flatMap((p) => [p.precipitation ?? 0, p.precipitationMax ?? 0]));
-  const precipY = linearScale([0, precipCeiling], [topGraphBottom, topGraphTop]);
+  // Precipitation shares the temperature panel's rows, zero-based, so its labels sit on the same lines.
+  const precipPeak = Math.max(0, ...points.flatMap((p) => [p.precipitation ?? 0, p.precipitationMax ?? 0]));
+  const precipAxis = fitRows(0, precipPeak, { rows: o.tempRows, steps: PRECIP_STEPS, zeroBased: true });
+  const precipY = linearScale([0, precipAxis.hi], [topGraphBottom, topGraphTop]);
 
-  // Wind has its own graph, zero-based.
-  const windCeiling = Math.max(1, ...points.flatMap((p) => [p.windSpeed ?? 0, p.windGust ?? 0]));
-  const windY = linearScale([0, windCeiling], [bottomGraphBottom, bottomGraphTop]);
+  // Wind has its own panel, zero-based.
+  const windPeak = Math.max(0, ...points.flatMap((p) => [p.windSpeed ?? 0, p.windGust ?? 0]));
+  const windAxis = fitRows(0, windPeak, { rows: o.windRows, steps: WIND_STEPS, zeroBased: true });
+  const windY = linearScale([0, windAxis.hi], [bottomGraphBottom, bottomGraphTop]);
 
   const hasWindGust = points.some((p) => p.windGust != null);
 
@@ -233,6 +260,25 @@ export function buildMeteogramLayout(
     });
 
   const candidates = points.filter((p) => isLabelPoint(p, o.timeZone, o.hourTickStrideHours));
+
+  // Hour labels name forecast times, never a round hour no value is at;
+  // the first label of each local day is the bold one.
+  const hourTicks: HourTickLayout[] = decimateByPixels(
+    candidates.map((p) => ({ t: p.t, x: xAt(p.t), label: formatHourLabel(p.t, o.timeZone, o.locale) })),
+    o.minHourTickPx,
+  ).map((tick, i, kept) => ({
+    ...tick,
+    isDayStart: i === 0 || dayKey(tick.t, o.timeZone) !== dayKey(kept[i - 1]!.t, o.timeZone),
+  }));
+
+  // Day and night columns, cut at the point's sunrise and sunset.
+  const daylight: DaylightColumn[] = o.location
+    ? daylightSpans(first.t, last.t, o.location.lat, o.location.lon).map((span) => ({
+        x: xAt(span.start),
+        width: xAt(span.end) - xAt(span.start),
+        night: span.night,
+      }))
+    : [];
 
   const symbolTicks = decimateByPixels(
     candidates
@@ -276,7 +322,9 @@ export function buildMeteogramLayout(
     timeAt: time.timeAt,
     dayHeaders: time.dayHeaders,
     dayDividers: time.dayDividers,
-    hourTicks: time.hourTicks,
+    hourTicks,
+    daylight,
+    sunLines: daylight.slice(1).map((c) => c.x),
     temperaturePath: segmentedPath(points, "temperature", xAt, tempY),
     tempZeroY,
     windSpeedPath: segmentedPath(points, "windSpeed", xAt, windY),
@@ -286,9 +334,9 @@ export function buildMeteogramLayout(
     windArrowTicks,
     windArrowRowCenterY,
     iconSize: o.iconSize,
-    tempAxisTicks: axisTicks(tempDomain[0], tempDomain[1], tempY, { stride: o.tempStride }, (v) => `${Math.round(v)}°`),
-    precipAxisTicks: axisTicks(0, precipCeiling, precipY, { targetTicks: 3 }, formatTickValue),
-    windAxisTicks: axisTicks(0, windCeiling, windY, { targetTicks: 3 }, formatTickValue),
+    tempAxisTicks: rowTicks(tempAxis, o.tempRows, tempY, (v) => `${v}°`),
+    precipAxisTicks: rowTicks(precipAxis, o.tempRows, precipY, formatTickValue),
+    windAxisTicks: rowTicks(windAxis, o.windRows, windY, formatTickValue),
   };
 }
 
