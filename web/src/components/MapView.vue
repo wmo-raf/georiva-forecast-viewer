@@ -405,8 +405,25 @@ let closingPopup = false;
 /** Where `PointPopup` is rendered: the map popup's content, made once. */
 const popupContent = shallowRef<HTMLElement | null>(null);
 
-/** Room left between the pin and the meteogram's top edge, in px. */
-const PIN_MARGIN = 56;
+/** Room left between the pin's centre and the meteogram's top edge, in px: its widest ring and a little more. */
+const PIN_MARGIN = 32;
+
+/**
+ * The pin: a dot centred on the point, with two rings spreading out of it
+ * half a beat apart (`.pulse-pin` in style.css). Clicks pass through it to
+ * the map, so the town under it can still be picked.
+ */
+function pulsingDot(): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "pulse-pin";
+  el.setAttribute("aria-hidden", "true");
+  for (const part of ["pulse-pin__ring", "pulse-pin__ring pulse-pin__ring--late", "pulse-pin__dot"]) {
+    const span = document.createElement("span");
+    span.className = part;
+    el.append(span);
+  }
+  return el;
+}
 
 /** A town when the click lands on one's symbol, else the clicked point. */
 function pickAt(event: MapMouseEvent): Pick | null {
@@ -452,7 +469,7 @@ watch(
       pin = null;
       return;
     }
-    pin ??= new maplibregl.Marker({ color: "#2fb6c9" });
+    pin ??= new maplibregl.Marker({ element: pulsingDot(), anchor: "center" });
     pin.setLngLat([where.lon, where.lat]).addTo(map);
     keepPinClear();
   },
@@ -638,18 +655,8 @@ onMounted(() => {
     closeOnClick: false,
     maxWidth: "280px",
     className: "pointpop-frame",
-    // Clear of the pin's head, whichever side the popup opens on.
-    offset: {
-      center: [0, 0],
-      top: [0, 4],
-      "top-left": [0, 4],
-      "top-right": [0, 4],
-      bottom: [0, -38],
-      "bottom-left": [0, -38],
-      "bottom-right": [0, -38],
-      left: [14, -20],
-      right: [-14, -20],
-    },
+    // Clear of the dot, whichever side the popup opens on.
+    offset: 12,
   }).setDOMContent(content);
   // Its ✕, or Escape: the pin goes with it. A no-op once the meteogram is on.
   popup.on("close", () => {
