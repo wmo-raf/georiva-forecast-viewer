@@ -1,6 +1,7 @@
 /** The viewer's reads of GeoRiva, over public HTTP routes only (ADR 0036). */
 
-import { catalogueUrl, edrCollectionUrl, placesUrl, runsUrl } from "./addresses";
+import { catalogueUrl, edrCollectionUrl, placesUrl, pointForecastUrl, runsUrl } from "./addresses";
+import type { ForecastJSON } from "../meteogram/types";
 import type { Catalogue, EdrCollection, PlacesMatrix, RunsResponse, Source } from "./types";
 
 export class HttpError extends Error {
@@ -21,6 +22,15 @@ async function getJson<T>(url: string): Promise<T> {
 export const loadCatalogue = () => getJson<Catalogue>(catalogueUrl());
 export const loadRuns = (source: Source, variable: string) => getJson<RunsResponse>(runsUrl(source, variable));
 export const loadEdr = (source: Source) => getJson<EdrCollection>(edrCollectionUrl(source));
+
+/**
+ * One point's forecast. Not retried: a 503 here means the serving pair is
+ * down or the model not loaded, which the user is told rather than kept
+ * waiting on. A point outside the model's grid is a 200 with an empty
+ * timeseries, not an error (`state/pointForecast.ts` reads it).
+ */
+export const loadPointForecast = (model: string, lat: number, lon: number) =>
+  getJson<ForecastJSON>(pointForecastUrl(model, lat, lon));
 
 /** How often a 503 from the places route is retried: it means "being prepared", which takes seconds. */
 const PLACES_ATTEMPTS = 6;
