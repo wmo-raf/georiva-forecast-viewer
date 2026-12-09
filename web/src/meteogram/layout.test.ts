@@ -143,6 +143,13 @@ describe("buildMeteogramLayout", () => {
     expect((l.temperaturePath.match(/M/g) ?? []).length).toBe(2);
   });
 
+  it("draws every line as a curve", () => {
+    const l = buildMeteogramLayout(points, { width: 1000 })!;
+    expect(l.temperaturePath).toMatch(/C/);
+    expect(l.windSpeedPath).toMatch(/C/);
+    expect(l.windGustPath).toMatch(/C/);
+  });
+
   it("survives a payload with no temperatures at all", () => {
     const none = points.map((p) => ({ ...p, temperature: null }));
     const l = buildMeteogramLayout(none, { width: 1000 })!;

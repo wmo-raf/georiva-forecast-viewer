@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildAxisTicks, formatTickValue, linearScale, niceStride, resolveStride } from "./scale";
-import { linePath } from "./path";
 
 describe("linearScale", () => {
   it("maps and inverts ranges", () => {
@@ -52,17 +51,5 @@ describe("formatTickValue", () => {
     expect(stride).toBe(0.5);
     expect(buildAxisTicks(0, 1, { stride }).map((v) => formatTickValue(v, stride))).toEqual(["0.0", "0.5", "1.0"]);
     expect(formatTickValue(4, 2)).toBe("4");
-  });
-});
-
-describe("paths", () => {
-  const pts = [
-    { x: 0, y: 0 },
-    { x: 10, y: 5 },
-    { x: 20, y: 0 },
-  ];
-
-  it("linePath starts with M and joins with L", () => {
-    expect(linePath(pts)).toBe("M0 0 L10 5 L20 0");
   });
 });

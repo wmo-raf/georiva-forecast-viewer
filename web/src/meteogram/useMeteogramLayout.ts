@@ -1,7 +1,7 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from "vue";
 import type { ForecastPoint } from "./types";
 import { linearScale, buildAxisTicks, resolveStride, formatTickValue } from "./scale";
-import { linePath, type XY } from "./path";
+import { monotonePath, type XY } from "./path";
 import { nearestPointIndex } from "./normalize";
 import {
   buildTimeLayout,
@@ -123,7 +123,7 @@ export interface MeteogramLayout {
 
 type Key = "temperature" | "windSpeed" | "windGust";
 
-/** Polyline through the points that have a value; a missing value starts a new sub-path. */
+/** A curve through the points that have a value (`monotonePath`); a missing value starts a new sub-path. */
 function segmentedPath(
   points: readonly ForecastPoint[],
   key: Key,
@@ -133,7 +133,7 @@ function segmentedPath(
   const parts: string[] = [];
   let run: XY[] = [];
   const flush = () => {
-    if (run.length) parts.push(linePath(run));
+    if (run.length) parts.push(monotonePath(run));
     run = [];
   };
   for (const p of points) {
