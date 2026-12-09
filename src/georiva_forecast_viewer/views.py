@@ -25,6 +25,7 @@ from georiva.organisations.access import require_active_org
 from georiva.organisations.ownership import scope_rows
 
 from .models import ForecastSource, ForecastViewerSettings, QuantityBinding
+from .opening import describe_opening_view
 from .pressure import describe_pressure
 from .pyramid import is_rendered, pyramid_in
 
@@ -35,10 +36,7 @@ def describe_config(organisation, settings):
     return {
         "org": organisation.slug,
         "org_name": organisation.name,
-        "default_view": {
-            "center": [settings.default_longitude, settings.default_latitude],
-            "zoom": settings.default_zoom,
-        },
+        "default_view": describe_opening_view(settings),
         "shore_shadow": shore_shadow_available(settings),
     }
 
