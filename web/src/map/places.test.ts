@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatValue, placesWithValues, type SourcePlace } from "./places";
+import { formatLimit, formatValue, labelFor, placesWithValues, type SourcePlace } from "./places";
 
 function place(
   name: string,
@@ -13,7 +13,7 @@ const NAIROBI = place("Nairobi", [36.82, -1.29], { id: 1 });
 const MOMBASA = place("Mombasa", [39.67, -4.04], { id: 2 });
 
 /** A field that is the longitude, so a test can see which point was read. */
-const BY_LONGITUDE = (lon: number) => lon;
+const BY_LONGITUDE = (lon: number) => ({ value: lon });
 const NOWHERE = () => null;
 
 describe("a value as a label shows it", () => {
@@ -34,7 +34,42 @@ describe("a value as a label shows it", () => {
   });
 });
 
+describe("what a label says for a reading", () => {
+  it("is the value, rounded", () => {
+    expect(labelFor({ value: 0.74 }, 1)).toBe("0.7");
+  });
+
+  it("is nothing below the variable's range: a dry town on the rain map", () => {
+    expect(labelFor({ below: 0.5 }, 1)).toBeNull();
+  });
+
+  it("says a value above the range is above it", () => {
+    expect(labelFor({ above: 250 }, 1)).toBe(">250");
+  });
+
+  it("is nothing where there is no reading", () => {
+    expect(labelFor(null, 1)).toBeNull();
+  });
+});
+
+describe("a range's limit as it is written", () => {
+  it("keeps its own precision, whatever the quantity's decimals", () => {
+    expect(formatLimit(0.5)).toBe("0.5");
+    expect(formatLimit(250)).toBe("250");
+    expect(formatLimit(-60)).toBe("-60");
+  });
+
+  it("drops a unit conversion's float noise", () => {
+    expect(formatLimit(233.15 - 273.15)).toBe("-40");
+  });
+});
+
 describe("the places to label", () => {
+  it("carry no value below the variable's range", () => {
+    const [feature] = placesWithValues([NAIROBI], () => ({ below: 0.5 }), 1).features;
+    expect(feature.properties).not.toHaveProperty("value");
+  });
+
   it("carry the value at their own point", () => {
     const { features } = placesWithValues([NAIROBI, MOMBASA], BY_LONGITUDE, 1);
     expect(features.map((f) => [f.properties?.name, f.properties?.value])).toEqual([

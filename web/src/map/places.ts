@@ -20,6 +20,7 @@
  * bearings.
  */
 
+import type { Reading } from "./sample";
 import type { Feature, FeatureCollection, Geometry, Point } from "geojson";
 
 /** The place classes that carry a value. Countries and islands name areas, not points. */
@@ -60,16 +61,37 @@ function keyOf(place: SourcePlace, [lon, lat]: number[]): string {
 }
 
 /**
+ * What a label says for a reading, or null for the name alone. Below the
+ * variable's range says nothing: a blank label under a blank map reads as
+ * "nothing here" (a dry town on the rain map), and the hover readout is where
+ * to ask for more. Above it says so, as `>250`.
+ */
+export function labelFor(reading: Reading | null, decimals: number): string | null {
+  if (!reading || "below" in reading) return null;
+  if ("above" in reading) return `>${formatLimit(reading.above)}`;
+  return formatValue(reading.value, decimals);
+}
+
+/**
+ * A range's limit as a person would write it: at its own precision, so a
+ * 0.5 mm minimum reads 0.5 whatever the quantity's decimals, with the float
+ * noise of a unit conversion trimmed away.
+ */
+export function formatLimit(limit: number): string {
+  return String(Number(limit.toPrecision(6)));
+}
+
+/**
  * The places to label, each with its value when there is one.
  *
  * `valueAt` answers `null` where there is nothing to say — off the texture,
  * on nodata, or when no texture belongs to the selected quantity — and the
  * place is kept with no `value` property, which the label layer reads as
- * "name only".
+ * "name only"; so does a reading below the variable's range (`labelFor`).
  */
 export function placesWithValues(
   places: SourcePlace[],
-  valueAt: (lon: number, lat: number) => number | null,
+  valueAt: (lon: number, lat: number) => Reading | null,
   decimals: number,
 ): FeatureCollection<Point> {
   const seen = new Set<string>();
@@ -87,8 +109,8 @@ export function placesWithValues(
     for (const name of CARRIED) {
       if (props[name] !== undefined) properties[name] = props[name];
     }
-    const value = valueAt(coordinates[0], coordinates[1]);
-    if (value !== null) properties.value = formatValue(value, decimals);
+    const value = labelFor(valueAt(coordinates[0], coordinates[1]), decimals);
+    if (value !== null) properties.value = value;
     features.push({ type: "Feature", geometry: { type: "Point", coordinates }, properties });
   }
   return { type: "FeatureCollection", features };

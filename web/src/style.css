@@ -55,6 +55,51 @@ body,
   inset: 0;
 }
 
+/* The hover readout: a small pointed tooltip pointing down at the cursor.
+   Positioned by a transform to the cursor, then lifted by its own height, its
+   pointer's and a gap, so the pointer's tip stays in sight above the arrow. */
+.readout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 3px 7px;
+  background: var(--fv-panel-solid);
+  border: 1px solid var(--fv-border);
+  border-radius: 6px;
+  box-shadow: var(--fv-shadow);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: -50% calc(-100% - 16px);
+}
+
+.readout::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--fv-panel-solid);
+  border-right: 1px solid var(--fv-border);
+  border-bottom: 1px solid var(--fv-border);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.readout__value {
+  font-weight: 700;
+}
+
+.readout__unit {
+  color: var(--fv-muted);
+  font-size: 11px;
+}
+
 /* A frame on its way: a thin bar sliding along the map's top edge, above the
    data and below every panel. Shown only once a wait outlasts a scrub step's
    (`ui/delayed.ts`), so playback does not flicker it. */

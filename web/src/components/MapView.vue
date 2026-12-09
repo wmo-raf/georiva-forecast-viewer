@@ -48,6 +48,10 @@
  * name for the same place gives way (`spokenFor`), and every other basemap
  * name stays, so a country with no imported towns keeps all of its own.
  *
+ * Under a mouse, a small tooltip says the active layer's value at the
+ * cursor (`map/readout.ts`), read through the same reader as the names. Not in
+ * Weather, not for touch, not while the map is dragged.
+ *
  * In Weather a click asks for the forecast at a place (`state/pointForecast.ts`):
  * a town's own point and name when the click lands on its symbol, the clicked
  * point otherwise. A pin marks it, and the map's popup carries `PointPopup`
@@ -82,7 +86,8 @@ import { highLowRadiusKm, pressureLabel, pressureSmoothing } from "../map/highlo
 import { isobarPalette } from "../map/isobars";
 import { particleCount, type Bounds } from "../map/particles";
 import { placesWithValues, VALUED_CLASSES } from "../map/places";
-import { readValue } from "../map/sample";
+import { hovers, readout } from "../map/readout";
+import { readScalar } from "../map/sample";
 import { spokenFor } from "../map/symbols";
 import { loadTexture, type Texture } from "../map/texture";
 import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, type Extent } from "../map/framing";
@@ -498,6 +503,60 @@ watch(() => props.bottomInset, keepPinClear);
 /** The place classes the label layers draw, as a filter on the basemap's own tiles. */
 const VALUED_PLACES = ["match", ["get", "class"], VALUED_CLASSES, true, false] as FilterSpecification;
 
+/**
+ * The value of the scalar on screen at a place, or null where it has none —
+ * and no reader at all while the frame on screen is not the selected source's
+ * variable: a quantity switch keeps the old frame up until the new one lands,
+ * and its numbers must not sit under the new legend meanwhile. The names and
+ * the hover readout both read through it.
+ */
+const scalarValueAt = computed(() => {
+  const texture = raster.texture.value;
+  if (!texture || raster.shows.value?.of !== selectedScalar.value) return null;
+  // Decoded through the curve of the description the texture landed with.
+  const encoding = raster.shows.value?.parameter?.["x-georiva"].encoding;
+  return (lon: number, lat: number) => readScalar(texture, lon, lat, encoding);
+});
+
+/**
+ * The mouse over the map, in the map's pixels; null when it is elsewhere, is
+ * not a mouse, or is dragging the map. Panels over the map take the pointer,
+ * so the map sees it leave.
+ */
+const hoverAt = shallowRef<{ x: number; y: number } | null>(null);
+const dragging = ref(false);
+/** Bumped as the camera moves, so a still mouse reads the place now under it. */
+const cameraMoved = ref(0);
+
+function onPointerMove(event: PointerEvent) {
+  if (!hovers(event) || !container.value) {
+    hoverAt.value = null;
+    return;
+  }
+  const box = container.value.getBoundingClientRect();
+  hoverAt.value = { x: event.clientX - box.left, y: event.clientY - box.top };
+}
+
+function onPointerLeave() {
+  hoverAt.value = null;
+}
+
+/**
+ * The hover readout: the active layer's value under a still or moving mouse,
+ * read off the frame on screen, so it follows the step, the layer and the
+ * model as they change. Never in Weather, which has no layer value to read.
+ */
+const hoverReadout = computed(() => {
+  void cameraMoved.value;
+  const at = hoverAt.value;
+  const valueAt = scalarValueAt.value;
+  if (!map || !at || dragging.value || viewer.weather.value || !valueAt) return null;
+  const { lng, lat } = map.unproject([at.x, at.y]);
+  const unit = raster.shows.value?.parameter?.unit?.symbol ?? "";
+  const text = readout(valueAt(lng, lat), viewer.quantity.value?.decimals ?? 0, unit);
+  return text ? { ...at, ...text } : null;
+});
+
 let placesQueued = false;
 
 /**
@@ -518,16 +577,12 @@ function refreshPlaces() {
     const features = map
       .querySourceFeatures("openmaptiles", { sourceLayer: "place", filter: VALUED_PLACES })
       .filter((place) => place.geometry.type !== "Point" || !spoken(...(place.geometry.coordinates as [number, number])));
-    const texture = raster.texture.value;
-    const current = texture && raster.shows.value?.of === selectedScalar.value ? texture : null;
-    // Decoded through the curve of the description the texture landed with.
-    const encoding = raster.shows.value?.parameter?.["x-georiva"].encoding;
-    const valueAt = current ? (lon: number, lat: number) => readValue(current, lon, lat, encoding) : () => null;
+    const valueAt = scalarValueAt.value ?? (() => null);
     target.setData(placesWithValues(features, valueAt, viewer.quantity.value?.decimals ?? 0));
   });
 }
 
-watch([raster.texture, raster.shows, selectedScalar, () => viewer.quantity.value?.decimals], refreshPlaces);
+watch([scalarValueAt, () => viewer.quantity.value?.decimals], refreshPlaces);
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
@@ -664,6 +719,11 @@ onMounted(() => {
   attachMap(map, resetView);
   serveWeatherIcons(map, drawSymbols);
   map.on("click", onClick);
+  container.value.addEventListener("pointermove", onPointerMove);
+  container.value.addEventListener("pointerleave", onPointerLeave);
+  map.on("dragstart", () => (dragging.value = true));
+  map.on("dragend", () => (dragging.value = false));
+  map.on("move", () => cameraMoved.value++);
   // A town's symbol says it can be clicked; anywhere else in Weather can be too,
   // but the map keeps its own grab cursor there, for panning.
   map.on("mouseenter", WEATHER_SYMBOLS_LAYER_ID, () => (map!.getCanvas().style.cursor = "pointer"));
@@ -723,6 +783,16 @@ onBeforeUnmount(() => {
 <template>
   <div ref="container" class="map"></div>
   <div v-if="showBusy" class="map-busy" role="progressbar" aria-label="Loading the map"></div>
+  <!-- Decoration for the mouse: the same numbers are under the town names. -->
+  <div
+    v-if="hoverReadout"
+    class="readout"
+    aria-hidden="true"
+    :style="{ transform: `translate(${hoverReadout.x}px, ${hoverReadout.y}px)` }"
+  >
+    <span class="readout__value">{{ hoverReadout.value }}</span>
+    <span v-if="hoverReadout.unit" class="readout__unit">{{ hoverReadout.unit }}</span>
+  </div>
   <Teleport v-if="popupContent" :to="popupContent">
     <PointPopup />
   </Teleport>

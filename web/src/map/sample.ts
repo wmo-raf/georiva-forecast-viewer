@@ -1,8 +1,8 @@
 /**
  * Reading a value off a texture that is already on screen.
  *
- * Nothing in the UI calls this yet — the readout it was built for is deferred
- * (#4) — but the capability is the point and it is cheap: the pixels under a
+ * The names on the map and the hover readout (`readout.ts`) read through it,
+ * and it is cheap: the pixels under a
  * point were fetched to draw the frame, and they are values rather than
  * colours (ADR 0021), so any feature that wants a number at a place needs no
  * request of its own to get one.
@@ -22,7 +22,7 @@
  */
 
 import type { Encoding } from "../api/types";
-import { decode } from "./colourTable";
+import { decode, TOP_CODE } from "./colourTable";
 import { WORLD_SHIFTS } from "./longitude";
 import type { Texture } from "./texture";
 
@@ -88,12 +88,29 @@ function unscale(channel: number, [low, high]: readonly [number, number]): numbe
 }
 
 /**
+ * What a scalar pixel says: a value, or that the value lies beyond the range
+ * the variable is encoded over — the encoder clamps there, so the bottom code
+ * is everything at or below the range's minimum and the top code everything
+ * at or above its maximum, and decoding either as the limit itself would state
+ * a number the forecast never made (a dry cell read as 0.5 mm, say). The limit
+ * is in the served unit.
+ */
+export type Reading = { value: number } | { below: number } | { above: number };
+
+/**
  * The scalar quantity under a point, in the variable's served unit, decoded
  * through `encoding`'s curve (linear where there is none).
+ *
+ * A range that starts at zero has nothing below it for the bottom code to
+ * stand for: that code is zero — no rain — and reads as the value.
  */
-export function readValue(texture: Texture, lon: number, lat: number, encoding?: Encoding | null): number | null {
+export function readScalar(texture: Texture, lon: number, lat: number, encoding?: Encoding | null): Reading | null {
   const pixel = pixelAt(texture, lon, lat);
-  return pixel ? decode(pixel.red, texture.unscale, encoding) : null;
+  if (!pixel) return null;
+  const [low, high] = texture.unscale;
+  if (pixel.red === 0 && low !== 0) return { below: low };
+  if (pixel.red === TOP_CODE) return { above: high };
+  return { value: decode(pixel.red, texture.unscale, encoding) };
 }
 
 /**
