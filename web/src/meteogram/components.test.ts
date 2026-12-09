@@ -80,6 +80,13 @@ describe("Meteogram", () => {
     expect(wrapper.findAll(".meteogram__vgrid line")).toHaveLength(0);
   });
 
+  it("prints the amount over each bar wide enough to hold it", () => {
+    wrapper = mount(Meteogram, { props: { ...base, width: 1400 } });
+    const labels = wrapper.findAll("text.meteogram__precip-label").map((t) => t.text());
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(label).toMatch(/^\d+(\.\d)?$/);
+  });
+
   it("re-lays out when width changes", async () => {
     wrapper = mount(Meteogram, { props: { ...base, width: 700 } });
     expect(wrapper.find("svg").attributes("viewBox")).toMatch(/^0 0 700 /);

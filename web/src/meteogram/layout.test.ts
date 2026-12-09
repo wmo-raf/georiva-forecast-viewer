@@ -154,6 +154,57 @@ describe("buildMeteogramLayout", () => {
     expect(layout.precipAxisTicks.at(-1)!.value).toBeGreaterThanOrEqual(tallest);
   });
 
+  describe("precipitation", () => {
+    const withRain = (mm: (i: number) => number | null) =>
+      buildMeteogramLayout(
+        points.map((p, i) => ({ ...p, precipitation: mm(i), precipitationMin: null, precipitationMax: null })),
+        { width: 1000, timeZone: "Africa/Nairobi" },
+      )!;
+
+    it("never shrinks its axis below 7 mm, so light rain draws short", () => {
+      const light = withRain(() => 0.4);
+      expect(light.precipAxisTicks.map((t) => t.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      const bar = light.precipBars[0]!;
+      expect(bar.height).toBeCloseTo((0.4 / 7) * 140, 6);
+    });
+
+    it("grows its axis in whole steps when a period is wetter than that", () => {
+      expect(withRain((i) => (i === 10 ? 12 : 0)).precipAxisTicks.at(-1)!.value).toBe(14);
+    });
+
+    it("draws no bar for a trace under 0.1 mm", () => {
+      const traces = withRain((i) => (i % 2 ? 0.05 : 0.3));
+      expect(traces.precipBars.every((b) => b.amount >= 0.1)).toBe(true);
+      expect(traces.precipBars.length).toBeGreaterThan(0);
+    });
+
+    it("prints each amount where the bar is wide enough to hold it", () => {
+      const rain = withRain((i) => (i % 3 === 0 ? 2 : 0.4));
+      const wide = rain.precipBars.filter((b) => b.width >= 20);
+      const narrow = rain.precipBars.filter((b) => b.width < 20);
+      expect(wide.length).toBeGreaterThan(0);
+      expect(narrow.length).toBeGreaterThan(0);
+      for (const b of wide) expect(b.label).toBe(b.amount < 10 ? b.amount.toFixed(1) : String(Math.round(b.amount)));
+      for (const b of narrow) expect(b.label).toBeNull();
+    });
+
+    it("writes amounts with one decimal under 10 mm and whole above", () => {
+      const rain = withRain((i) => (i === points.length - 3 ? 12.4 : i === points.length - 4 ? 0.4 : 0));
+      expect(rain.precipBars.map((b) => b.label)).toEqual(["0.4", "12"]);
+    });
+
+    it("puts the amount above a short bar, and inside a bar that reaches the icon rows", () => {
+      const rain = withRain((i) => (i === points.length - 3 ? 6.5 : i === points.length - 4 ? 0.4 : 0));
+      const [short, tall] = rain.precipBars;
+      expect(short!.labelY).toBeLessThan(short!.y);
+      expect(tall!.labelY).toBeGreaterThan(tall!.y);
+      expect(tall!.labelInside).toBe(true);
+      // A number above its bar stays below the icon rows.
+      expect(short!.labelInside).toBe(false);
+      expect(short!.labelY - 9).toBeGreaterThanOrEqual(rain.topGraphTop + 2 * 20);
+    });
+  });
+
   it("keeps the icons in the rows above the highest temperature", () => {
     const peak = Math.max(...points.map((p) => p.temperature ?? -Infinity));
     const peakRow = layout.tempAxisTicks.findIndex((t) => t.value >= peak);

@@ -37,6 +37,8 @@ export interface MeteogramLayoutOptions {
   hourTickStrideHours: number;
   /** Minimum px between two hour labels. */
   minHourTickPx: number;
+  /** A precipitation bar narrower than this carries no amount. */
+  minPrecipLabelPx: number;
   /**
    * The forecast's point, for sunrise and sunset: the plot is cut into day and
    * night columns there. Without one the plot has no vertical lines.
@@ -66,6 +68,7 @@ export const DEFAULT_METEOGRAM_OPTIONS: MeteogramLayoutOptions = {
   iconGap: 6,
   hourTickStrideHours: 3,
   minHourTickPx: 28,
+  minPrecipLabelPx: 20,
   location: null,
   minIconSpacing: 34, // icon size + 2px: 6-hourly steps at ~6 px/h land just above this
   minArrowSpacing: 24,
@@ -83,8 +86,16 @@ export interface PrecipBarLayout {
   width: number;
   y: number;
   height: number;
+  /** The period's total, in mm. */
+  amount: number;
   min: number | null;
   max: number | null;
+  /** The amount as printed over the bar, or null where the bar is too narrow to hold it. */
+  label: string | null;
+  /** The label's baseline. */
+  labelY: number;
+  /** The label sits inside the bar's top, because above it would reach the icon rows. */
+  labelInside: boolean;
 }
 
 export interface SymbolLayout {
@@ -109,7 +120,16 @@ export interface DaylightColumn {
 
 /** Steps tried for each axis, finest first (`fitRows`). */
 const TEMP_STEPS = [1, 2, 4, 5, 10];
-const PRECIP_STEPS = [0.5, 1, 2, 5, 10];
+/** Starting at 1 mm: the axis is never shorter than 0–7 mm, so light rain draws short. */
+const PRECIP_STEPS = [1, 2, 5, 10];
+
+/** Totals under this draw no bar: met.no reports in tenths, and less is dry. */
+const PRECIP_TRACE_MM = 0.1;
+
+/** An amount as a bar's label: a tenth under 10 mm, whole above. */
+function formatAmount(mm: number): string {
+  return mm < 10 ? mm.toFixed(1) : String(Math.round(mm));
+}
 const WIND_STEPS = [1, 2, 5, 10];
 
 export interface MeteogramLayout {
@@ -218,11 +238,12 @@ export function buildMeteogramLayout(
 
   // Every axis is whole rows of one height, each row line a whole step. The
   // temperature keeps rows clear above its peak for the icons that ride it.
+  const iconRows = Math.ceil((o.iconSize + o.iconGap) / o.rowHeight);
   const temps = points.map((p) => p.temperature).filter((v): v is number => v != null);
   const tempAxis = fitRows(temps.length ? Math.min(...temps) : 0, temps.length ? Math.max(...temps) : 1, {
     rows: o.tempRows,
     steps: TEMP_STEPS,
-    headroomRows: Math.ceil((o.iconSize + o.iconGap) / o.rowHeight),
+    headroomRows: iconRows,
   });
   const tempY = linearScale([tempAxis.lo, tempAxis.hi], [topGraphBottom, topGraphTop]);
   const tempZeroY = tempAxis.lo <= 0 && tempAxis.hi >= 0 ? tempY(0) : null;
@@ -240,22 +261,36 @@ export function buildMeteogramLayout(
   const hasWindGust = points.some((p) => p.windGust != null);
 
   // A bar covers the period it describes (1h or 6h), with a small gap on each side.
+  // A bar's amount is printed above it, or just inside its top where above
+  // would reach the icon rows; a bar too narrow for the number goes without.
+  const iconRowsBottom = topGraphTop + iconRows * o.rowHeight;
+  const LABEL_HEIGHT = 9;
   const precipBars: PrecipBarLayout[] = points
-    .filter((p): p is ForecastPoint & { precipitation: number } => p.precipitation != null && p.t < last.t)
+    .filter(
+      (p): p is ForecastPoint & { precipitation: number } =>
+        p.precipitation != null && p.precipitation >= PRECIP_TRACE_MM && p.t < last.t,
+    )
     .map((p) => {
       const left = xAt(p.t);
       const right = Math.min(xAt(p.t + p.periodMs), plotRight);
       const slot = Math.max(right - left, 0);
       const gap = Math.min(slot * 0.15, 2);
       const y = precipY(p.precipitation);
+      const width = Math.max(slot - gap * 2, 1);
+      const above = y - 3;
+      const labelInside = above - LABEL_HEIGHT < iconRowsBottom;
       return {
         t: p.t,
         x: left + gap,
-        width: Math.max(slot - gap * 2, 1),
+        width,
         y,
         height: Math.max(topGraphBottom - y, 0),
+        amount: p.precipitation,
         min: p.precipitationMin,
         max: p.precipitationMax,
+        label: width >= o.minPrecipLabelPx ? formatAmount(p.precipitation) : null,
+        labelY: labelInside ? y + LABEL_HEIGHT + 2 : above,
+        labelInside,
       };
     });
 

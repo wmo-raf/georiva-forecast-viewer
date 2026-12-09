@@ -286,6 +286,22 @@ const ariaLabel = computed(() =>
 
         <path :d="layout.temperaturePath" class="meteogram__temp-line" fill="none" />
 
+        <!-- Each bar's amount: above it, or just inside its top where above would reach the icons -->
+        <g class="meteogram__precip-labels">
+          <template v-for="bar in layout.precipBars" :key="'amount-' + bar.t">
+            <text
+              v-if="bar.label"
+              class="meteogram__precip-label"
+              :class="{ 'meteogram__precip-label--inside': bar.labelInside }"
+              :x="bar.x + bar.width / 2"
+              :y="bar.labelY"
+              text-anchor="middle"
+            >
+              {{ bar.label }}
+            </text>
+          </template>
+        </g>
+
         <!-- Weather symbols ride the temperature curve. Keep them after every
              gridline and border above: SVG paints in document order. -->
         <g class="meteogram__symbols">
@@ -468,6 +484,17 @@ const ariaLabel = computed(() =>
 .meteogram__precip-bar {
   fill: var(--meteogram-precip-color, #4a90d9);
   opacity: 0.55;
+}
+
+.meteogram__precip-label {
+  font-size: 9px;
+  font-weight: 600;
+  fill: var(--meteogram-precip-color, #4a90d9);
+  pointer-events: none;
+}
+
+.meteogram__precip-label--inside {
+  fill: var(--meteogram-precip-label-inside-color, #fff);
 }
 
 .meteogram__temp-line {
