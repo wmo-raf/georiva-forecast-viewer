@@ -128,4 +128,9 @@ describe("writing the view to the address", () => {
       expect(linkedSelection(view, readDeepLink(writeDeepLink("", { ...selection, wind: false })))).toEqual(selection);
     }
   });
+
+  it("writes Weather's colon as it is, and still reads one a link escaped", () => {
+    expect(writeDeepLink("", { source: "ifs", quantity: WEATHER, wind: false })).toBe("?source=ifs&quantity=:weather");
+    expect(readDeepLink("?source=ifs&quantity=%3Aweather").quantity).toBe(WEATHER);
+  });
 });

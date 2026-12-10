@@ -83,7 +83,9 @@ export function writeDeepLink(search: string, view: View): string {
   params.set(PARAMS.quantity, view.quantity);
   if (view.wind && !asksForWind(params)) params.append(PARAMS.overlay, PARAMS.wind);
   if (!view.wind) params.delete(PARAMS.overlay, PARAMS.wind);
-  const query = params.toString();
+  // A colon is legal in a query, and URLSearchParams escapes it anyway: left
+  // bare, Weather's slug (`:weather`) reads as itself in a shared address.
+  const query = params.toString().replace(/%3A/gi, ":");
   return query ? `?${query}` : "";
 }
 
