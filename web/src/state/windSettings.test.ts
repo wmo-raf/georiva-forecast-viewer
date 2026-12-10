@@ -5,7 +5,7 @@ import {
   STORAGE_KEY,
   changeWind,
   loadWindSettings,
-  openWind,
+  visitWind,
   rememberedWind,
   sanitize,
   saveWindSettings,
@@ -56,20 +56,22 @@ describe("a visit opened by a link that asks for wind", () => {
   const off = { ...DEFAULT_WIND, on: false };
 
   it("draws the wind, and remembers the visitor's own off when they change something else", () => {
-    const visit = openWind(off, true);
+    const visit = visitWind(off, true);
     expect(visit.shown.on).toBe(true);
     expect(rememberedWind(changeWind(visit, { density: 2 }))).toEqual({ ...off, density: 2 });
   });
 
-  it("remembers the visitor's own toggle, and their reset", () => {
-    const visit = openWind(off, true);
-    const toggled = changeWind(changeWind(visit, { on: false }), { on: true });
+  it("remembers the visitor's own toggle", () => {
+    const toggled = changeWind(changeWind(visitWind(off, true), { on: false }), { on: true });
     expect(rememberedWind(toggled).on).toBe(true);
-    expect(rememberedWind(changeWind(visit, DEFAULT_WIND))).toEqual(DEFAULT_WIND);
+  });
+
+  it("remembers the visitor's reset, though the screen already showed the defaults", () => {
+    expect(rememberedWind(changeWind(visitWind(off, true), DEFAULT_WIND))).toEqual(DEFAULT_WIND);
   });
 
   it("changes nothing for a visit without a link", () => {
-    expect(openWind(off, false).shown).toEqual(off);
-    expect(rememberedWind(changeWind(openWind(off, false), { speed: 40 }))).toEqual({ ...off, speed: 40 });
+    expect(visitWind(off, false).shown).toEqual(off);
+    expect(rememberedWind(changeWind(visitWind(off, false), { speed: 40 }))).toEqual({ ...off, speed: 40 });
   });
 });

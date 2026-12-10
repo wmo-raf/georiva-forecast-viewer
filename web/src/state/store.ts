@@ -27,7 +27,7 @@ import {
   changeWind,
   DEFAULT_WIND,
   loadWindSettings,
-  openWind,
+  visitWind,
   rememberedWind,
   saveWindSettings,
   type WindSettings,
@@ -85,7 +85,7 @@ const link = pageDeepLink();
  * remembered (#55): the visitor's own `on` is kept beside the settings on
  * screen, and only a change they make moves it.
  */
-const openedWind = openWind(loadWindSettings(), link.wind);
+const openedWind = visitWind(loadWindSettings(), link.wind);
 let ownWindOn = openedWind.ownOn;
 
 const state = reactive<State>({
@@ -108,11 +108,6 @@ const state = reactive<State>({
   symbolsLoading: false,
   symbolsFailed: false,
 });
-
-watch(
-  () => ({ ...state.wind }),
-  (shown) => saveWindSettings(rememberedWind({ shown, ownOn: ownWindOn })),
-);
 
 watch(
   () => ({ ...state.pressure }),
@@ -573,11 +568,14 @@ function pickSource(slug: string) {
   state.selection = next;
 }
 
-/** Changes some of the wind settings; the caller is the dropup, whose controls keep each in range. */
+/** Changes some of the wind settings, and remembers them; the caller is the dropup, whose controls keep each in range. */
 function setWind(changes: Partial<WindSettings>) {
   const next = changeWind({ shown: state.wind, ownOn: ownWindOn }, changes);
   ownWindOn = next.ownOn;
   Object.assign(state.wind, next.shown);
+  // Saved here, not by a watcher on `state.wind`: a reset during a link visit
+  // may move only the visitor's own `on`, which nothing on screen shows.
+  saveWindSettings(rememberedWind(next));
 }
 
 /** Back to the defaults, `on` included: a reset is the visitor's own choice. */

@@ -9,6 +9,9 @@
  * and nothing more — private windows, blocked site data and a value written by
  * an older version all fall back to the defaults, field by field, rather than
  * reaching the particle layer as something it cannot draw.
+ *
+ * What is remembered is the visitor's own: a link that asks for wind turns it
+ * on for the visit only (`WindVisit`, #55).
  */
 
 import { browserStorage, loadRemembered, saveRemembered } from "./storage";
@@ -95,7 +98,7 @@ export interface WindVisit {
 }
 
 /** The visit's wind, from what was remembered and whether its link asks for wind. */
-export function openWind(saved: WindSettings, linkAsks: boolean): WindVisit {
+export function visitWind(saved: WindSettings, linkAsks: boolean): WindVisit {
   return { shown: linkAsks ? { ...saved, on: true } : { ...saved }, ownOn: saved.on };
 }
 
