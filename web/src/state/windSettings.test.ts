@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { memoryStorage } from "../test-support/memoryStorage";
-import { DEFAULT_WIND, STORAGE_KEY, loadWindSettings, sanitize, saveWindSettings } from "./windSettings";
+import {
+  DEFAULT_WIND,
+  STORAGE_KEY,
+  changeWind,
+  loadWindSettings,
+  visitWind,
+  rememberedWind,
+  sanitize,
+  saveWindSettings,
+} from "./windSettings";
 
 describe("reading stored wind settings", () => {
   it("takes the defaults when nothing was stored", () => {
@@ -40,5 +49,29 @@ describe("cleaning a stored value", () => {
   it("treats something that is not an object as nothing stored", () => {
     expect(sanitize(42)).toEqual(DEFAULT_WIND);
     expect(sanitize(null)).toEqual(DEFAULT_WIND);
+  });
+});
+
+describe("a visit opened by a link that asks for wind", () => {
+  const off = { ...DEFAULT_WIND, on: false };
+
+  it("draws the wind, and remembers the visitor's own off when they change something else", () => {
+    const visit = visitWind(off, true);
+    expect(visit.shown.on).toBe(true);
+    expect(rememberedWind(changeWind(visit, { density: 2 }))).toEqual({ ...off, density: 2 });
+  });
+
+  it("remembers the visitor's own toggle", () => {
+    const toggled = changeWind(changeWind(visitWind(off, true), { on: false }), { on: true });
+    expect(rememberedWind(toggled).on).toBe(true);
+  });
+
+  it("remembers the visitor's reset, though the screen already showed the defaults", () => {
+    expect(rememberedWind(changeWind(visitWind(off, true), DEFAULT_WIND))).toEqual(DEFAULT_WIND);
+  });
+
+  it("changes nothing for a visit without a link", () => {
+    expect(visitWind(off, false).shown).toEqual(off);
+    expect(rememberedWind(changeWind(visitWind(off, false), { speed: 40 }))).toEqual({ ...off, speed: 40 });
   });
 });
