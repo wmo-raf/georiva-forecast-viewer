@@ -187,6 +187,45 @@ button {
   transform: none;
 }
 
+/* What an address asked for and did not get (#958): above the time bar, at
+   its left edge, out of the bar's row so nothing in it moves. */
+.link-notice {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 44px);
+  max-width: min(520px, calc(100vw - 32px));
+}
+
+.link-notice__body {
+  position: static;
+  transform: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.link-notice__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -6px -3px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fv-muted);
+  cursor: pointer;
+}
+
+.link-notice__close:hover,
+.link-notice__close:focus-visible {
+  color: var(--fv-fg);
+  background: rgba(255, 255, 255, 0.08);
+}
+
 /* ---- skeletons ---- */
 
 /* What stands in for a piece of the frame while its data is on its way: the

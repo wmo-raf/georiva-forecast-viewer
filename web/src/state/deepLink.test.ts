@@ -2,7 +2,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../api/types";
-import { linkedMoment, linkedSelection, NO_LINK, PARAMS, readDeepLink, writeDeepLink } from "./deepLink";
+import {
+  linkedMoment,
+  linkedSelection,
+  NO_LINK,
+  PARAMS,
+  readDeepLink,
+  selectionMissed,
+  weatherMissed,
+  writeDeepLink,
+} from "./deepLink";
 import type { Timeline } from "./timeline";
 import { railView, WEATHER } from "./weather";
 
@@ -169,22 +178,78 @@ const at = (query: string) => linkedMoment(timeline, readDeepLink(`?source=ifs&q
 
 describe("when a link opens (core #958)", () => {
   it("opens the run and step it names, however the instant is written", () => {
-    expect(at("run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 1 });
+    expect(at("run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z")).toEqual({
+      run: "2026-03-01T00:00:00+00:00",
+      step: 1,
+      missed: {},
+    });
   });
 
-  it("opens a run it names at its first step when no time is named, or one the run does not hold", () => {
-    expect(at("run=2026-03-01T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 0 });
-    expect(at("run=2026-03-01T00:00:00Z&time=2026-03-04T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 0 });
+  it("opens a run it names at its first step when no time is named", () => {
+    expect(at("run=2026-03-01T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 0, missed: {} });
+  });
+
+  it("opens a time the run does not hold at its nearest step, and says so", () => {
+    expect(at("run=2026-03-01T00:00:00Z&time=2026-03-04T00:00:00Z")).toEqual({
+      run: "2026-03-01T00:00:00+00:00",
+      step: 1,
+      missed: { time: { asked: "2026-03-04T00:00:00Z", shown: "2026-03-01T06:00:00+00:00" } },
+    });
   });
 
   it("opens a time alone in the run the viewer opens on", () => {
-    expect(at("time=2026-03-01T12:00:00Z")).toEqual({ run: "2026-03-01T06:00:00+00:00", step: 1 });
+    expect(at("time=2026-03-01T12:00:00Z")).toEqual({ run: "2026-03-01T06:00:00+00:00", step: 1, missed: {} });
   });
 
-  it("names nothing for a run the viewer does not offer: incomplete, aged out, or not a time", () => {
-    expect(at("run=2026-03-01T12:00:00Z&time=2026-03-01T12:00:00Z")).toBeNull();
+  it("opens a run it no longer offers as the run it opens on, at the same moment, and says so", () => {
+    expect(at("run=2026-03-01T12:00:00Z&time=2026-03-01T12:00:00Z")).toEqual({
+      run: "2026-03-01T06:00:00+00:00",
+      step: 1,
+      missed: {
+        run: { asked: "2026-03-01T12:00:00Z", shown: "2026-03-01T06:00:00+00:00", at: "2026-03-01T12:00:00+00:00" },
+      },
+    });
+  });
+
+  it("opens a moment before the run it opens on at its first step, and says both", () => {
+    expect(at("run=2026-02-28T00:00:00Z&time=2026-02-28T06:00:00Z")).toEqual({
+      run: "2026-03-01T06:00:00+00:00",
+      step: 0,
+      missed: {
+        run: { asked: "2026-02-28T00:00:00Z", shown: "2026-03-01T06:00:00+00:00", at: "2026-03-01T06:00:00+00:00" },
+        time: { asked: "2026-02-28T06:00:00Z", shown: "2026-03-01T06:00:00+00:00" },
+      },
+    });
+  });
+
+  it("names nothing for no run or time, or for one that is not a time, which it ignores", () => {
+    expect(readDeepLink("?run=yesterday&time=soon")).toMatchObject({ run: null, time: null });
     expect(at("run=yesterday")).toBeNull();
     expect(at("")).toBeNull();
+    expect(linkedMoment({ runs: [], selected: null }, readDeepLink("?run=2026-03-01T00:00:00Z"))).toBeNull();
+  });
+});
+
+describe("what a link asked for that the viewer does not offer", () => {
+  const shown = (query: string) => {
+    const link = readDeepLink(query);
+    const selection = linkedSelection(view, link) ?? { quantity: "t2m", source: "ifs" };
+    return selectionMissed(view, link, selection);
+  };
+
+  it("is nothing when it opens where it asked", () => {
+    expect(shown("?source=ifs&quantity=tp")).toEqual({});
+    expect(shown("?source=ifs&overlay=wind")).toEqual({});
+    expect(shown("")).toEqual({});
+  });
+
+  it("names a model this visitor is not offered, and the one shown", () => {
+    expect(shown("?source=gone&quantity=tp")).toEqual({ model: { asked: "gone", shown: "ECMWF IFS" } });
+  });
+
+  it("names a quantity the model does not draw, by its name where the viewer knows it", () => {
+    expect(shown("?source=wrf&quantity=tp")).toEqual({ quantity: { asked: "Rainfall", shown: "2 m temperature" } });
+    expect(shown("?source=wrf&quantity=snow")).toEqual({ quantity: { asked: "snow", shown: "2 m temperature" } });
   });
 });
 
@@ -199,7 +264,7 @@ describe("the run and step in the address (#53)", () => {
       time: "2026-03-01T06:00:00+00:00",
     });
     expect(written).toBe(arrived);
-    expect(at(written.slice(1))).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 1 });
+    expect(at(written.slice(1))).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 1, missed: {} });
   });
 
   it("follows the view as it steps and changes run", () => {
@@ -217,5 +282,21 @@ describe("the run and step in the address (#53)", () => {
   it("writes a time the runs route spells with milliseconds or an offset as the same instant", () => {
     const written = writeDeepLink("", { ...on, run: "2026-03-01T03:00:00.000+03:00", time: "2026-03-01T06:00:00.000Z" });
     expect(written).toBe("?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z");
+  });
+});
+
+describe("what a Weather link asked for that the symbols do not hold", () => {
+  const times = ["2026-03-01T00:00:00+00:00", "2026-03-01T06:00:00+00:00"];
+  const link = (query: string) => readDeepLink(`?source=ifs&quantity=:weather&${query}`);
+
+  it("is nothing for the symbols' own run and a time they hold", () => {
+    expect(weatherMissed(times, "2026-03-01T00:00:00+00:00", link("run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z"))).toEqual({});
+  });
+
+  it("names an older run, the symbols' run, and the nearest time shown", () => {
+    expect(weatherMissed(times, "2026-03-01T00:00:00+00:00", link("run=2026-02-28T00:00:00Z&time=2026-02-28T06:00:00Z"))).toEqual({
+      run: { asked: "2026-02-28T00:00:00Z", shown: "2026-03-01T00:00:00+00:00", at: "2026-03-01T00:00:00+00:00" },
+      time: { asked: "2026-02-28T06:00:00Z", shown: "2026-03-01T00:00:00+00:00" },
+    });
   });
 });

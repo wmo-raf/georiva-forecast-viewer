@@ -18,9 +18,10 @@
  */
 
 import type { Catalogue } from "../api/types";
+import type { Missed } from "./linkNotice";
 import { models, type Selection } from "./selection";
 import type { Timeline } from "./timeline";
-import { isWeather } from "./weather";
+import { isWeather, nearestStep } from "./weather";
 
 export const PARAMS = {
   source: "source",
@@ -64,6 +65,11 @@ function utc(time: string): string {
   return Number.isNaN(at) ? time : new Date(at).toISOString().replace(".000Z", "Z");
 }
 
+/** `value` when it is a time, else null. */
+function readable(value: string | null): string | null {
+  return value && !Number.isNaN(Date.parse(value)) ? value : null;
+}
+
 /** Whether two times are one instant, however each is written (`Z` or `+00:00`); never for one that is not a time. */
 function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
@@ -78,8 +84,9 @@ export function readDeepLink(search: string): DeepLink {
     source: params.get(PARAMS.source) || null,
     quantity: params.get(PARAMS.quantity) || null,
     wind: asksForWind(params),
-    run: params.get(PARAMS.run) || null,
-    time: params.get(PARAMS.time) || null,
+    // A run or time that is not a time is ignored: no link the viewer or core writes has one.
+    run: readable(params.get(PARAMS.run)),
+    time: readable(params.get(PARAMS.time)),
   };
 }
 
@@ -106,23 +113,66 @@ export function linkedSelection(view: Catalogue, link: DeepLink): Selection | nu
   return layer ? { quantity: layer.slug, source: model.slug } : null;
 }
 
+/** Where a link's run and time open in a layer's timeline, and what of them it could not open. */
+export interface LinkedMoment {
+  run: string;
+  step: number;
+  missed: Pick<Missed, "run" | "time">;
+}
+
 /**
  * The run and step `link` opens at in `timeline` — the first layer's, as
- * `buildTimeline` offered it — or null when it names no run the viewer offers.
+ * `buildTimeline` offered it — or null when it names no run or time, or there
+ * is no run to open.
  *
- * A run it names opens at the time it names, or at its first step when it
- * names none the run holds. A time alone is looked for in the run the viewer
- * opens on anyway. An incomplete or aged-out run is not offered, and the
- * viewer opens its usual run and step instead.
+ * A run the viewer offers opens at the step nearest the time named, or at its
+ * first step when none is. A run it does not offer — incomplete, or aged out —
+ * opens as the run the viewer opens on anyway, at the step nearest the same
+ * moment: the time is what was shared, the run only how old the forecast was.
+ * `missed` says what was not opened as asked.
  */
-export function linkedMoment(timeline: Timeline, link: DeepLink): { run: string; step: number } | null {
+export function linkedMoment(timeline: Timeline, link: DeepLink): LinkedMoment | null {
   if (!link.run && !link.time) return null;
-  const run = link.run
-    ? timeline.runs.find((r) => sameInstant(r.reference_time, link.run))
-    : timeline.runs.find((r) => r.reference_time === timeline.selected);
+  const asked = link.run ? timeline.runs.find((r) => sameInstant(r.reference_time, link.run)) : undefined;
+  const run = asked ?? timeline.runs.find((r) => r.reference_time === timeline.selected);
   if (!run) return null;
-  const step = run.valid_times.findIndex((t) => sameInstant(t, link.time));
-  return { run: run.reference_time, step: Math.max(step, 0) };
+  const step = link.time ? nearestStep(run.valid_times, link.time) : 0;
+  const shown = run.valid_times[step];
+  const missed: LinkedMoment["missed"] = {};
+  if (link.run && !asked) missed.run = { asked: link.run, shown: run.reference_time, at: shown ?? null };
+  if (link.time && shown && !sameInstant(shown, link.time)) missed.time = { asked: link.time, shown };
+  return { run: run.reference_time, step, missed };
+}
+
+/**
+ * The run and time a Weather `link` asked for that its symbols do not hold:
+ * Weather has one run, the symbols', and opens at the time nearest the one
+ * asked for (`nearestStep`), as a switch to Weather does.
+ */
+export function weatherMissed(times: string[], run: string, link: DeepLink): Pick<Missed, "run" | "time"> {
+  const shown = link.time ? times[nearestStep(times, link.time)] : times[0];
+  const missed: Pick<Missed, "run" | "time"> = {};
+  if (link.run && run && !sameInstant(run, link.run)) missed.run = { asked: link.run, shown: run, at: shown ?? null };
+  if (link.time && shown && !sameInstant(shown, link.time)) missed.time = { asked: link.time, shown };
+  return missed;
+}
+
+/**
+ * The model and quantity `link` asked for that `shown` is not: a model this
+ * visitor is not offered, or a quantity the model does not draw. A model the
+ * viewer does not know is named as the link wrote it; a quantity by its name
+ * where the viewer knows one.
+ */
+export function selectionMissed(view: Catalogue, link: DeepLink, shown: Selection): Pick<Missed, "model" | "quantity"> {
+  const nameOf = (slug: string) => view.quantities.find((q) => q.slug === slug)?.name ?? slug;
+  if (link.source && link.source !== shown.source) {
+    const model = models(view).find((m) => m.slug === shown.source);
+    return { model: { asked: link.source, shown: model?.name ?? shown.source } };
+  }
+  if (link.source && link.quantity && link.quantity !== shown.quantity) {
+    return { quantity: { asked: nameOf(link.quantity), shown: nameOf(shown.quantity) } };
+  }
+  return {};
 }
 
 /**

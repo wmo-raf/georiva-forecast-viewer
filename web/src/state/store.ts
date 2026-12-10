@@ -32,7 +32,16 @@ import {
   saveWindSettings,
   type WindSettings,
 } from "./windSettings";
-import { type DeepLink, linkedMoment, linkedSelection, pageDeepLink, writePageDeepLink } from "./deepLink";
+import {
+  type DeepLink,
+  linkedMoment,
+  linkedSelection,
+  pageDeepLink,
+  selectionMissed,
+  weatherMissed,
+  writePageDeepLink,
+} from "./deepLink";
+import { type Missed, noticeText } from "./linkNotice";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
 import { browserZone } from "./clock";
@@ -75,6 +84,8 @@ interface State {
   symbolsMatrix: PlacesMatrix | null;
   symbolsLoading: boolean;
   symbolsFailed: boolean;
+  /** What the address asked for that the viewer could not open as asked, until the notice is dismissed (#958). */
+  linkMissed: Missed | null;
 }
 
 /** Where a link asked the viewer to open: read once, on load; the view is written back as it changes. */
@@ -114,6 +125,7 @@ const state = reactive<State>({
   symbolsMatrix: null,
   symbolsLoading: false,
   symbolsFailed: false,
+  linkMissed: null,
 });
 
 watch(
@@ -515,6 +527,8 @@ async function load() {
     state.selection = scalarView.value
       ? (linked ?? openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false))
       : null;
+    if (scalarView.value && state.selection) noteMissed(selectionMissed(scalarView.value, link, state.selection));
+    if (weatherLink && (link.run || link.time)) noteWeatherMissed();
     state.status = state.selection ? "ready" : "empty";
   } catch (error) {
     state.status = "error";
@@ -530,6 +544,30 @@ async function load() {
  * since left is dropped: only the current layer may write the timeline or the
  * error. `keepRun` is the run on screen, kept where the layer has it.
  */
+/** Adds `parts` to what the address asked for and did not get; the notice says it all, once. */
+function noteMissed(parts: Missed) {
+  if (Object.keys(parts).length) state.linkMissed = { ...state.linkMissed, ...parts };
+}
+
+/** A Weather link's run and time are checked against the symbols' once they are in. */
+function noteWeatherMissed() {
+  const stop = watch(
+    () => [times.value, selectedRun.value] as const,
+    ([held, run]) => {
+      if (!held.length || !run) return;
+      stop();
+      noteMissed(weatherMissed(held, run, link));
+    },
+  );
+}
+
+/** The notice for what the address asked for and did not get, in the zone times are shown in; null once dismissed. */
+const linkNotice = computed(() => (state.linkMissed ? noticeText(state.linkMissed, zone.value) : null));
+
+function dismissLinkNotice() {
+  state.linkMissed = null;
+}
+
 async function loadLayer(current: Source, variable: string, keepRun: string | null) {
   const key = variableKey(current, variable);
   const stillWanted = () => !!source.value && layerKey(source.value) === key;
@@ -553,6 +591,7 @@ async function loadLayer(current: Source, variable: string, keepRun: string | nu
     if (moment) {
       state.timeline.selected = moment.run;
       state.step = moment.step;
+      noteMissed(moment.missed);
     }
     state.sourceError = null;
   } catch (error) {
@@ -679,6 +718,8 @@ export function useViewer() {
     basemap,
     localZone,
     zone,
+    linkNotice,
+    dismissLinkNotice,
     runChoices,
     selectedRun,
     symbolsModel,
