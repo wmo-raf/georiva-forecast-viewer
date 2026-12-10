@@ -83,3 +83,28 @@ export function loadWindSettings(storage: Storage | null = browserStorage()): Wi
 export function saveWindSettings(settings: WindSettings, storage: Storage | null = browserStorage()): void {
   saveRemembered(STORAGE_KEY, settings, storage);
 }
+
+/**
+ * The wind of one visit: the settings on screen, and the `on` the visitor chose
+ * themselves. A link may ask for wind (`deepLink.ts`); that turns it on for the
+ * visit, never in what is remembered (#55).
+ */
+export interface WindVisit {
+  shown: WindSettings;
+  ownOn: boolean;
+}
+
+/** The visit's wind, from what was remembered and whether its link asks for wind. */
+export function openWind(saved: WindSettings, linkAsks: boolean): WindVisit {
+  return { shown: linkAsks ? { ...saved, on: true } : { ...saved }, ownOn: saved.on };
+}
+
+/** `visit` after the visitor's own change; an `on` among `changes` is theirs. */
+export function changeWind(visit: WindVisit, changes: Partial<WindSettings>): WindVisit {
+  return { shown: { ...visit.shown, ...changes }, ownOn: changes.on ?? visit.ownOn };
+}
+
+/** What to remember of `visit`: the settings on screen, with the visitor's own `on`. */
+export function rememberedWind(visit: WindVisit): WindSettings {
+  return { ...visit.shown, on: visit.ownOn };
+}

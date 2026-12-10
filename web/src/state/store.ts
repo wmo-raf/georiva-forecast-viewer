@@ -23,7 +23,15 @@ import {
   savePressureSettings,
   type PressureSettings,
 } from "./pressureSettings";
-import { DEFAULT_WIND, loadWindSettings, saveWindSettings, type WindSettings } from "./windSettings";
+import {
+  changeWind,
+  DEFAULT_WIND,
+  loadWindSettings,
+  openWind,
+  rememberedWind,
+  saveWindSettings,
+  type WindSettings,
+} from "./windSettings";
 import { linkedSelection, pageDeepLink, writePageDeepLink } from "./deepLink";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
@@ -72,6 +80,14 @@ interface State {
 /** Where a link asked the viewer to open: read once, on load; the view is written back as it changes. */
 const link = pageDeepLink();
 
+/**
+ * A link asking for wind turns it on for this visit, never in what is
+ * remembered (#55): the visitor's own `on` is kept beside the settings on
+ * screen, and only a change they make moves it.
+ */
+const openedWind = openWind(loadWindSettings(), link.wind);
+let ownWindOn = openedWind.ownOn;
+
 const state = reactive<State>({
   status: "loading",
   error: null,
@@ -84,9 +100,7 @@ const state = reactive<State>({
   edr: null,
   step: 0,
   playing: false,
-  // A link asking for wind turns it on for this visit. Not saved: the watcher
-  // below sees only later changes, and the first is the visitor's own.
-  wind: link.wind ? { ...loadWindSettings(), on: true } : loadWindSettings(),
+  wind: openedWind.shown,
   pressure: loadPressureSettings(),
   basemaps: loadBasemaps(),
   timeMode: loadTimeMode(),
@@ -97,7 +111,7 @@ const state = reactive<State>({
 
 watch(
   () => ({ ...state.wind }),
-  (settings) => saveWindSettings(settings),
+  (shown) => saveWindSettings(rememberedWind({ shown, ownOn: ownWindOn })),
 );
 
 watch(
@@ -561,11 +575,14 @@ function pickSource(slug: string) {
 
 /** Changes some of the wind settings; the caller is the dropup, whose controls keep each in range. */
 function setWind(changes: Partial<WindSettings>) {
-  Object.assign(state.wind, changes);
+  const next = changeWind({ shown: state.wind, ownOn: ownWindOn }, changes);
+  ownWindOn = next.ownOn;
+  Object.assign(state.wind, next.shown);
 }
 
+/** Back to the defaults, `on` included: a reset is the visitor's own choice. */
 function resetWind() {
-  state.wind = { ...DEFAULT_WIND };
+  setWind(DEFAULT_WIND);
 }
 
 /** Pick the basemap for the kind of layer on screen; the other kind keeps its own. */
