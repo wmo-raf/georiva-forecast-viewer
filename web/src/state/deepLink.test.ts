@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../api/types";
-import { linkedSelection, NO_LINK, PARAMS, readDeepLink } from "./deepLink";
+import { linkedSelection, NO_LINK, PARAMS, readDeepLink, writeDeepLink } from "./deepLink";
 import { railView, WEATHER } from "./weather";
 
 const ifs = { slug: "ifs", name: "ECMWF IFS", catalog: "models", collection: "ecmwf-ifs", version: "v1", descriptor: "", symbols_model: "" };
@@ -88,5 +88,38 @@ describe("where a link opens", () => {
 
   it("may open on Weather when the link names it", () => {
     expect(linkedSelection(view, readDeepLink(`?source=ifs&quantity=${WEATHER}`))).toEqual({ quantity: WEATHER, source: "ifs" });
+  });
+});
+
+describe("writing the view to the address", () => {
+  it("writes the model and layer on screen, which a link reads back", () => {
+    expect(writeDeepLink("", { source: "ifs", quantity: "tp", wind: false })).toBe("?source=ifs&quantity=tp");
+    expect(readDeepLink(writeDeepLink("", { source: "ifs", quantity: "tp", wind: false }))).toEqual({
+      source: "ifs",
+      quantity: "tp",
+      wind: false,
+    });
+  });
+
+  it("asks for the wind overlay while wind is drawn, and stops asking once it is not", () => {
+    const drawn = writeDeepLink("", { source: "wrf", quantity: "t2m", wind: true });
+    expect(drawn).toBe("?source=wrf&quantity=t2m&overlay=wind");
+    expect(readDeepLink(drawn).wind).toBe(true);
+    expect(writeDeepLink(drawn, { source: "wrf", quantity: "t2m", wind: false })).toBe("?source=wrf&quantity=t2m");
+  });
+
+  it("replaces where the visitor arrived with where they are, and keeps what it does not know", () => {
+    expect(writeDeepLink("?utm_source=x&source=gone&quantity=tp", { source: "ifs", quantity: "t2m", wind: false })).toBe(
+      "?utm_source=x&source=ifs&quantity=t2m",
+    );
+    expect(writeDeepLink("?overlay=pressure", { source: "ifs", quantity: "t2m", wind: false })).toBe(
+      "?overlay=pressure&source=ifs&quantity=t2m",
+    );
+  });
+
+  it("opens a written view where it was written, Weather included", () => {
+    for (const selection of [{ quantity: "tp", source: "ifs" }, { quantity: WEATHER, source: "ifs" }, { quantity: "t2m", source: "wrf" }]) {
+      expect(linkedSelection(view, readDeepLink(writeDeepLink("", { ...selection, wind: false })))).toEqual(selection);
+    }
   });
 });

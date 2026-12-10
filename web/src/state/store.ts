@@ -24,7 +24,7 @@ import {
   type PressureSettings,
 } from "./pressureSettings";
 import { DEFAULT_WIND, loadWindSettings, saveWindSettings, type WindSettings } from "./windSettings";
-import { linkedSelection, pageDeepLink } from "./deepLink";
+import { linkedSelection, pageDeepLink, writeDeepLink } from "./deepLink";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
 import { browserZone } from "./clock";
@@ -69,7 +69,7 @@ interface State {
   symbolsFailed: boolean;
 }
 
-/** Where a link from GeoRiva's dataset page asked the viewer to open: read once, on load. */
+/** Where a link asked the viewer to open: read once, on load; the view is written back as it changes. */
 const link = pageDeepLink();
 
 const state = reactive<State>({
@@ -169,6 +169,23 @@ const windBinding = computed<Source | null>(() => {
 
 /** The wind binding the map should draw: the toggle is on and the source has one. Null otherwise. */
 const windToDraw = computed<Source | null>(() => (state.wind.on ? windBinding.value : null));
+
+/**
+ * The view on screen, written to the page's address so a copied URL opens it
+ * (#53). Replaced, not pushed: Back leaves the viewer rather than undoing a
+ * layer pick. Nothing is written until a selection exists, so a link is not
+ * wiped before it is read, and one naming a model this visitor is not offered
+ * gives way to the view they got.
+ */
+watch(
+  () => [state.selection, !!windToDraw.value] as const,
+  ([selection, wind]) => {
+    if (!selection || typeof history === "undefined") return;
+    const search = writeDeepLink(location.search, { ...selection, wind });
+    if (search === location.search) return;
+    history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
+  },
+);
 
 /**
  * The selected source's pressure overlay, if the organisation named one and
