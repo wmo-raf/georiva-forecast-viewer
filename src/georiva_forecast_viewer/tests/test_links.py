@@ -5,6 +5,8 @@ catalogue would serve the same visitor — no more — and in a shape the bundle
 reads (``deep_link.json``, asserted from the other side in ``deepLink.test.ts``).
 """
 
+from datetime import UTC, datetime, timedelta, timezone
+
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory, TestCase
 
@@ -36,8 +38,8 @@ class LinksForTests(TestCase):
     def variable(self, slug, collection=None):
         return (collection or self.collection).variables.get(slug=slug)
 
-    def links(self, variable, request=None):
-        answer = links_for(request or visitor(), [variable])
+    def links(self, variable, request=None, **at):
+        answer = links_for(request or visitor(), [variable], **at)
         return [(link.label, link.query) for link in answer.get(variable.pk, [])]
 
     def test_the_web_app_declares_it(self):
@@ -50,6 +52,32 @@ class LinksForTests(TestCase):
             self.links(self.variable("t2m")),
             [("2 m temperature", {PARAMS["source"]: "ifs", PARAMS["quantity"]: "t2m"})],
         )
+
+    def test_a_run_and_time_on_screen_open_the_viewer_there(self):
+        """Core #958: in UTC, as the address shows them; the bundle compares instants."""
+        bind(self.source, self.temperature, variable="t2m")
+        run = datetime(2026, 3, 1, 9, tzinfo=timezone(timedelta(hours=3)))
+
+        ((_label, query),) = self.links(self.variable("t2m"), run=run, time=datetime(2026, 3, 2, 6, tzinfo=UTC))
+
+        self.assertEqual(query[PARAMS["run"]], "2026-03-01T06:00:00Z")
+        self.assertEqual(query[PARAMS["time"]], "2026-03-02T06:00:00Z")
+
+    def test_a_wind_link_carries_the_time_too(self):
+        bind(self.source, self.temperature, variable="t2m")
+        bind(self.source, self.wind, u="10u", v="10v")
+
+        ((_label, query),) = self.links(self.variable("10u"), run=datetime(2026, 3, 1, 6, tzinfo=UTC))
+
+        self.assertEqual(query[PARAMS["run"]], "2026-03-01T06:00:00Z")
+        self.assertNotIn(PARAMS["time"], query)
+
+    def test_no_time_on_screen_names_none(self):
+        bind(self.source, self.temperature, variable="t2m")
+
+        ((_label, query),) = self.links(self.variable("t2m"), run=None, time=None)
+
+        self.assertEqual(set(query), {PARAMS["source"], PARAMS["quantity"]})
 
     def test_a_wind_component_opens_its_model_with_the_wind_overlay(self):
         bind(self.source, self.temperature, variable="t2m")

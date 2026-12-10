@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../api/types";
-import { linkedSelection, NO_LINK, PARAMS, readDeepLink, writeDeepLink } from "./deepLink";
+import { linkedMoment, linkedSelection, NO_LINK, PARAMS, readDeepLink, writeDeepLink } from "./deepLink";
+import type { Timeline } from "./timeline";
 import { railView, WEATHER } from "./weather";
 
 const ifs = { slug: "ifs", name: "ECMWF IFS", catalog: "models", collection: "ecmwf-ifs", version: "v1", descriptor: "", symbols_model: "" };
@@ -55,11 +56,29 @@ describe("the link's names are the plugin's", () => {
 
 describe("reading a link", () => {
   it("reads a model and a quantity", () => {
-    expect(readDeepLink("?source=ifs&quantity=tp")).toEqual({ source: "ifs", quantity: "tp", wind: false });
+    expect(readDeepLink("?source=ifs&quantity=tp")).toEqual({
+      source: "ifs",
+      quantity: "tp",
+      wind: false,
+      run: null,
+      time: null,
+    });
   });
 
   it("reads a request for the wind overlay", () => {
-    expect(readDeepLink("?source=wrf&overlay=wind")).toEqual({ source: "wrf", quantity: null, wind: true });
+    expect(readDeepLink("?source=wrf&overlay=wind")).toEqual({
+      source: "wrf",
+      quantity: null,
+      wind: true,
+      run: null,
+      time: null,
+    });
+  });
+
+  it("reads the run and step on screen where the link was drawn (core #958)", () => {
+    const link = readDeepLink("?source=ifs&quantity=tp&run=2026-03-01T06:00:00Z&time=2026-03-01T12:00:00Z");
+    expect(link.run).toBe("2026-03-01T06:00:00Z");
+    expect(link.time).toBe("2026-03-01T12:00:00Z");
   });
 
   it("finds no link in an address without one, and ignores what it does not know", () => {
@@ -98,6 +117,8 @@ describe("writing the view to the address", () => {
       source: "ifs",
       quantity: "tp",
       wind: false,
+      run: null,
+      time: null,
     });
   });
 
@@ -132,5 +153,60 @@ describe("writing the view to the address", () => {
   it("writes Weather's colon as it is, and still reads one a link escaped", () => {
     expect(writeDeepLink("", { source: "ifs", quantity: WEATHER, wind: false })).toBe("?source=ifs&quantity=:weather");
     expect(readDeepLink("?source=ifs&quantity=%3Aweather").quantity).toBe(WEATHER);
+  });
+});
+
+/** Two complete runs, newest first, as `buildTimeline` offers them; the runs route writes `+00:00`. */
+const timeline: Timeline = {
+  runs: [
+    { reference_time: "2026-03-01T06:00:00+00:00", valid_times: ["2026-03-01T06:00:00+00:00", "2026-03-01T12:00:00+00:00"] },
+    { reference_time: "2026-03-01T00:00:00+00:00", valid_times: ["2026-03-01T00:00:00+00:00", "2026-03-01T06:00:00+00:00"] },
+  ],
+  selected: "2026-03-01T06:00:00+00:00",
+};
+
+const at = (query: string) => linkedMoment(timeline, readDeepLink(`?source=ifs&quantity=tp&${query}`));
+
+describe("when a link opens (core #958)", () => {
+  it("opens the run and step it names, however the instant is written", () => {
+    expect(at("run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 1 });
+  });
+
+  it("opens a run it names at its first step when no time is named, or one the run does not hold", () => {
+    expect(at("run=2026-03-01T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 0 });
+    expect(at("run=2026-03-01T00:00:00Z&time=2026-03-04T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 0 });
+  });
+
+  it("opens a time alone in the run the viewer opens on", () => {
+    expect(at("time=2026-03-01T12:00:00Z")).toEqual({ run: "2026-03-01T06:00:00+00:00", step: 1 });
+  });
+
+  it("names nothing for a run the viewer does not offer: incomplete, aged out, or not a time", () => {
+    expect(at("run=2026-03-01T12:00:00Z&time=2026-03-01T12:00:00Z")).toBeNull();
+    expect(at("run=yesterday")).toBeNull();
+    expect(at("")).toBeNull();
+  });
+});
+
+describe("the link's time in the address", () => {
+  const arrived = "?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z";
+  const on = { source: "ifs", quantity: "tp", wind: false };
+
+  it("is kept while the view is on it", () => {
+    expect(writeDeepLink(arrived, { ...on, run: "2026-03-01T00:00:00+00:00", time: "2026-03-01T06:00:00+00:00" })).toBe(
+      "?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z",
+    );
+  });
+
+  it("is kept while the view's run and step are not yet known", () => {
+    expect(writeDeepLink(arrived, { ...on, run: null, time: null })).toBe(arrived);
+  });
+
+  it("loses the time once the view steps away, and both once it leaves the run; none is added", () => {
+    const stepped = { ...on, run: "2026-03-01T00:00:00+00:00", time: "2026-03-01T00:00:00+00:00" };
+    expect(writeDeepLink(arrived, stepped)).toBe("?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z");
+    const moved = { ...on, run: "2026-03-01T06:00:00+00:00", time: "2026-03-01T06:00:00+00:00" };
+    expect(writeDeepLink(arrived, moved)).toBe("?source=ifs&quantity=tp");
+    expect(writeDeepLink("", moved)).toBe("?source=ifs&quantity=tp");
   });
 });

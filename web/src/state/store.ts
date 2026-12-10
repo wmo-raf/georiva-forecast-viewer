@@ -32,7 +32,7 @@ import {
   saveWindSettings,
   type WindSettings,
 } from "./windSettings";
-import { linkedSelection, pageDeepLink, writePageDeepLink } from "./deepLink";
+import { type DeepLink, linkedMoment, linkedSelection, pageDeepLink, writePageDeepLink } from "./deepLink";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
 import { browserZone } from "./clock";
@@ -79,6 +79,13 @@ interface State {
 
 /** Where a link asked the viewer to open: read once, on load; the view is written back as it changes. */
 const link = pageDeepLink();
+
+/**
+ * The link, while the run and step it names (core #958) wait for the first
+ * layer it opened on; that layer takes it, whatever becomes of its load.
+ * Null when the link opened nowhere of its own, or named no time.
+ */
+let linkedTime: DeepLink | null = null;
 
 /**
  * A link asking for wind turns it on for this visit, never in what is
@@ -180,20 +187,6 @@ const windBinding = computed<Source | null>(() => {
 const windToDraw = computed<Source | null>(() => (state.wind.on ? windBinding.value : null));
 
 /**
- * The view on screen, written to the page's address so a copied URL opens it
- * (#53). Replaced, not pushed: Back leaves the viewer rather than undoing a
- * layer pick. Nothing is written until a selection exists, so a link is not
- * wiped before it is read, and one naming a model this visitor is not offered
- * gives way to the view they got.
- */
-watch(
-  () => [state.selection, !!windToDraw.value] as const,
-  ([selection, wind]) => {
-    if (selection) writePageDeepLink({ ...selection, wind });
-  },
-);
-
-/**
  * The selected source's pressure overlay, if the organisation named one and
  * this source binds it. Every listing of a source carries it, so the selected
  * scalar's listing is enough.
@@ -259,6 +252,31 @@ const run = computed(() => {
 const times = computed(() => run.value?.valid_times ?? []);
 
 const time = computed(() => times.value[state.step] ?? null);
+
+/**
+ * The run and step of the layer on screen, or nulls while they are unknown: a
+ * stale timeline, or Weather, whose run and times are the symbols' and say
+ * nothing of a layer's — so neither drops a link's time from the address.
+ */
+const layerMoment = computed(() =>
+  timelineCurrent.value && !weather.value
+    ? { run: selectedRun.value || null, time: time.value }
+    : { run: null, time: null },
+);
+
+/**
+ * The view on screen, written to the page's address so a copied URL opens it
+ * (#53). Replaced, not pushed: Back leaves the viewer rather than undoing a
+ * layer pick. Nothing is written until a selection exists, so a link is not
+ * wiped before it is read, and one naming a model this visitor is not offered
+ * gives way to the view they got.
+ */
+watch(
+  () => [state.selection, !!windToDraw.value, layerMoment.value] as const,
+  ([selection, wind, moment]) => {
+    if (selection) writePageDeepLink({ ...selection, wind, ...moment });
+  },
+);
 
 /** The scalar variable on the map; the wind pair is drawn beside it, from `windToDraw`. */
 const variable = computed(() => source.value?.variable ?? null);
@@ -490,9 +508,11 @@ async function load() {
   state.status = "loading";
   try {
     state.catalogue = await loadCatalogue();
+    const linked = scalarView.value ? linkedSelection(scalarView.value, link) : null;
+    // Weather's run and times are the symbols', not a layer's: a link's time is for a layer.
+    linkedTime = linked && !isWeather(linked.quantity) && (link.run || link.time) ? link : null;
     state.selection = scalarView.value
-      ? (linkedSelection(scalarView.value, link) ??
-        openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false))
+      ? (linked ?? openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false))
       : null;
     state.status = state.selection ? "ready" : "empty";
   } catch (error) {
@@ -513,6 +533,8 @@ async function loadLayer(current: Source, variable: string, keepRun: string | nu
   const key = variableKey(current, variable);
   const stillWanted = () => !!source.value && layerKey(source.value) === key;
   const model = keyOf(current);
+  const linked = linkedTime;
+  linkedTime = null;
   try {
     const [runs, edr] = await Promise.all([
       runsFor(current, variable),
@@ -525,6 +547,12 @@ async function loadLayer(current: Source, variable: string, keepRun: string | nu
     state.timelineFor = key;
     // The step a switch carried (`carried`) is found again once these times are on screen.
     state.step = 0;
+    // The link's run and step, on the first layer only; one the viewer does not offer opens its usual.
+    const moment = linked ? linkedMoment(state.timeline, linked) : null;
+    if (moment) {
+      state.timeline.selected = moment.run;
+      state.step = moment.step;
+    }
     state.sourceError = null;
   } catch (error) {
     if (stillWanted()) state.sourceError = String(error);
