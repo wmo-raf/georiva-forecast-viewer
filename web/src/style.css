@@ -204,6 +204,14 @@ button {
   gap: 10px;
 }
 
+/* On a narrow viewport the corner column stands over the bar and the step's
+   label hangs below the strip: the notice sits just over the column. */
+@media (max-width: 720px) {
+  .link-notice {
+    bottom: calc(100% + 10px);
+  }
+}
+
 .link-notice__close {
   flex: none;
   display: inline-flex;
