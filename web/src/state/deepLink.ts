@@ -1,5 +1,5 @@
 /**
- * Where a link from GeoRiva's dataset page asks the viewer to open (core ADR 0063).
+ * Where a link asks the viewer to open (core ADR 0063), and the view it writes back (#53).
  *
  * The plugin's `links.py` writes the link; its query names are the plugin's
  * `deep_link.json`, and a test asserts `PARAMS` is that file. The link is read
@@ -30,6 +30,12 @@ export interface DeepLink {
   wind: boolean;
 }
 
+/** The view on screen, as written to the address: a selection, and whether wind is drawn over it. */
+export type View = Selection & { wind: boolean };
+
+/** An address may name several overlays; the viewer reads, and writes, only wind among them. */
+const asksForWind = (params: URLSearchParams) => params.getAll(PARAMS.overlay).includes(PARAMS.wind);
+
 export const NO_LINK: Readonly<DeepLink> = Object.freeze({ source: null, quantity: null, wind: false });
 
 /** The link in `search` (a `location.search`), or none. */
@@ -38,7 +44,7 @@ export function readDeepLink(search: string): DeepLink {
   return {
     source: params.get(PARAMS.source) || null,
     quantity: params.get(PARAMS.quantity) || null,
-    wind: params.get(PARAMS.overlay) === PARAMS.wind,
+    wind: asksForWind(params),
   };
 }
 
@@ -66,17 +72,25 @@ export function linkedSelection(view: Catalogue, link: DeepLink): Selection | nu
 }
 
 /**
- * `search` with the view `link` describes written over whatever link it held.
- * Every other parameter is kept, in place. The wind overlay is asked for while
- * it is drawn and the request taken out when it is not; another overlay is not
- * the viewer's to remove.
+ * `search` with `view` written over whatever link it held. Every other
+ * parameter is kept, in place. The wind overlay is asked for while it is drawn
+ * and the request taken out when it is not; another overlay is not the
+ * viewer's to remove.
  */
-export function writeDeepLink(search: string, link: DeepLink): string {
+export function writeDeepLink(search: string, view: View): string {
   const params = new URLSearchParams(search);
-  if (link.source) params.set(PARAMS.source, link.source);
-  if (link.quantity) params.set(PARAMS.quantity, link.quantity);
-  if (link.wind) params.set(PARAMS.overlay, PARAMS.wind);
-  else if (params.get(PARAMS.overlay) === PARAMS.wind) params.delete(PARAMS.overlay);
+  params.set(PARAMS.source, view.source);
+  params.set(PARAMS.quantity, view.quantity);
+  if (view.wind && !asksForWind(params)) params.append(PARAMS.overlay, PARAMS.wind);
+  if (!view.wind) params.delete(PARAMS.overlay, PARAMS.wind);
   const query = params.toString();
   return query ? `?${query}` : "";
+}
+
+/** Writes `view` to the page's own address, replacing its history entry; nothing outside a browser. */
+export function writePageDeepLink(view: View) {
+  if (typeof location === "undefined" || typeof history === "undefined") return;
+  const search = writeDeepLink(location.search, view);
+  if (search === location.search) return;
+  history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
 }

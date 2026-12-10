@@ -115,6 +115,12 @@ describe("writing the view to the address", () => {
     expect(writeDeepLink("?overlay=pressure", { source: "ifs", quantity: "t2m", wind: false })).toBe(
       "?overlay=pressure&source=ifs&quantity=t2m",
     );
+    const both = writeDeepLink("?overlay=pressure", { source: "ifs", quantity: "t2m", wind: true });
+    expect(both).toBe("?overlay=pressure&source=ifs&quantity=t2m&overlay=wind");
+    expect(readDeepLink(both).wind).toBe(true);
+    expect(writeDeepLink(both, { source: "ifs", quantity: "t2m", wind: false })).toBe(
+      "?overlay=pressure&source=ifs&quantity=t2m",
+    );
   });
 
   it("opens a written view where it was written, Weather included", () => {

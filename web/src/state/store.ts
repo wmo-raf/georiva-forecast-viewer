@@ -24,7 +24,7 @@ import {
   type PressureSettings,
 } from "./pressureSettings";
 import { DEFAULT_WIND, loadWindSettings, saveWindSettings, type WindSettings } from "./windSettings";
-import { linkedSelection, pageDeepLink, writeDeepLink } from "./deepLink";
+import { linkedSelection, pageDeepLink, writePageDeepLink } from "./deepLink";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
 import { browserZone } from "./clock";
@@ -180,10 +180,7 @@ const windToDraw = computed<Source | null>(() => (state.wind.on ? windBinding.va
 watch(
   () => [state.selection, !!windToDraw.value] as const,
   ([selection, wind]) => {
-    if (!selection || typeof history === "undefined") return;
-    const search = writeDeepLink(location.search, { ...selection, wind });
-    if (search === location.search) return;
-    history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
+    if (selection) writePageDeepLink({ ...selection, wind });
   },
 );
 
