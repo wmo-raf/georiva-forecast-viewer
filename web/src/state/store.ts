@@ -24,6 +24,7 @@ import {
   type PressureSettings,
 } from "./pressureSettings";
 import { DEFAULT_WIND, loadWindSettings, saveWindSettings, type WindSettings } from "./windSettings";
+import { linkedSelection, pageDeepLink } from "./deepLink";
 import type { BasemapName } from "../map/basemap";
 import { basemapFor, loadBasemaps, saveBasemaps, type BasemapChoice } from "./basemapChoice";
 import { browserZone } from "./clock";
@@ -68,6 +69,9 @@ interface State {
   symbolsFailed: boolean;
 }
 
+/** Where a link from GeoRiva's dataset page asked the viewer to open: read once, on load. */
+const link = pageDeepLink();
+
 const state = reactive<State>({
   status: "loading",
   error: null,
@@ -80,7 +84,9 @@ const state = reactive<State>({
   edr: null,
   step: 0,
   playing: false,
-  wind: loadWindSettings(),
+  // A link asking for wind turns it on for this visit. Not saved: the watcher
+  // below sees only later changes, and the first is the visitor's own.
+  wind: link.wind ? { ...loadWindSettings(), on: true } : loadWindSettings(),
   pressure: loadPressureSettings(),
   basemaps: loadBasemaps(),
   timeMode: loadTimeMode(),
@@ -462,7 +468,8 @@ async function load() {
   try {
     state.catalogue = await loadCatalogue();
     state.selection = scalarView.value
-      ? openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false)
+      ? (linkedSelection(scalarView.value, link) ??
+        openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false))
       : null;
     state.status = state.selection ? "ready" : "empty";
   } catch (error) {
