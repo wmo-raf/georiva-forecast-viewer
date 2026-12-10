@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import DayStrip from "./components/DayStrip.vue";
 import Legend from "./components/Legend.vue";
+import LinkNotice from "./components/LinkNotice.vue";
 import MapView from "./components/MapView.vue";
 import MeteogramPanel from "./components/MeteogramPanel.vue";
 import ModelPanel from "./components/ModelPanel.vue";
@@ -72,6 +73,7 @@ onMounted(viewer.load);
            On a narrow viewport the column moves above the row; `style.css`
            does that with `order`. -->
       <footer class="bottom">
+        <LinkNotice />
         <DayStrip :frame-ready="frameReady" />
         <div class="corner">
           <ModelPanel />

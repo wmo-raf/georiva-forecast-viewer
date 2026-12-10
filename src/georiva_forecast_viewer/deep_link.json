@@ -2,5 +2,7 @@
   "source": "source",
   "quantity": "quantity",
   "overlay": "overlay",
-  "wind": "wind"
+  "wind": "wind",
+  "run": "run",
+  "time": "time"
 }
