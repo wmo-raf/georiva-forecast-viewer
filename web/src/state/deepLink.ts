@@ -13,10 +13,8 @@
  * ones where it does not.
  *
  * The viewer writes its view back under the same names (`writeDeepLink`, #53),
- * so a copied address opens where the visitor is, not where they arrived. A
- * link's run and time are kept in the address while the view is on them and
- * dropped once it leaves; the viewer adds none of its own, so a copied address
- * does not stay on a run newer ones have replaced.
+ * run and step included, so a copied address opens where the visitor is, not
+ * where they arrived.
  */
 
 import type { Catalogue } from "../api/types";
@@ -59,6 +57,12 @@ export const NO_LINK: Readonly<DeepLink> = Object.freeze({
   run: null,
   time: null,
 });
+
+/** `time` as the address writes it, in UTC: `2026-03-01T06:00:00Z`; as it is when it is not a time. */
+function utc(time: string): string {
+  const at = Date.parse(time);
+  return Number.isNaN(at) ? time : new Date(at).toISOString().replace(".000Z", "Z");
+}
 
 /** Whether two times are one instant, however each is written (`Z` or `+00:00`); never for one that is not a time. */
 function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -125,9 +129,8 @@ export function linkedMoment(timeline: Timeline, link: DeepLink): { run: string;
  * `search` with `view` written over whatever link it held. Every other
  * parameter is kept, in place. The wind overlay is asked for while it is drawn
  * and the request taken out when it is not; another overlay is not the
- * viewer's to remove. A run and time a link named are kept while the view is
- * on them, and dropped — the time when it steps, both when it changes run —
- * once it is not.
+ * viewer's to remove. The run and step on screen are written in UTC; while
+ * they are not yet known — a layer still loading — what the address holds is kept.
  */
 export function writeDeepLink(search: string, view: View): string {
   const params = new URLSearchParams(search);
@@ -135,13 +138,8 @@ export function writeDeepLink(search: string, view: View): string {
   params.set(PARAMS.quantity, view.quantity);
   if (view.wind && !asksForWind(params)) params.append(PARAMS.overlay, PARAMS.wind);
   if (!view.wind) params.delete(PARAMS.overlay, PARAMS.wind);
-  const viewLeft = (name: string, onScreen: string | null | undefined) =>
-    !!onScreen && params.has(name) && !sameInstant(params.get(name), onScreen);
-  if (viewLeft(PARAMS.run, view.run)) {
-    params.delete(PARAMS.run);
-    params.delete(PARAMS.time);
-  }
-  if (viewLeft(PARAMS.time, view.time)) params.delete(PARAMS.time);
+  if (view.run) params.set(PARAMS.run, utc(view.run));
+  if (view.time) params.set(PARAMS.time, utc(view.time));
   // A colon is legal in a query, and URLSearchParams escapes it anyway: left
   // bare, Weather's slug (`:weather`) reads as itself in a shared address.
   const query = params.toString().replace(/%3A/gi, ":");
@@ -153,5 +151,10 @@ export function writePageDeepLink(view: View) {
   if (typeof location === "undefined" || typeof history === "undefined") return;
   const search = writeDeepLink(location.search, view);
   if (search === location.search) return;
-  history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
+  try {
+    history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
+  } catch {
+    // Playback writes every step, and a browser may refuse calls that come too
+    // fast (Safari throws): the next step writes the address again.
+  }
 }

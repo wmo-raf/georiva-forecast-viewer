@@ -254,27 +254,25 @@ const times = computed(() => run.value?.valid_times ?? []);
 const time = computed(() => times.value[state.step] ?? null);
 
 /**
- * The run and step of the layer on screen, or nulls while they are unknown: a
- * stale timeline, or Weather, whose run and times are the symbols' and say
- * nothing of a layer's — so neither drops a link's time from the address.
+ * The run and step on screen, or nulls while they are unknown — a layer still
+ * loading — so a link's are not overwritten before they are opened. In
+ * Weather they are the symbols' run and time.
  */
-const layerMoment = computed(() =>
-  timelineCurrent.value && !weather.value
-    ? { run: selectedRun.value || null, time: time.value }
-    : { run: null, time: null },
+const moment = computed(() =>
+  timelineCurrent.value ? { run: selectedRun.value || null, time: time.value } : { run: null, time: null },
 );
 
 /**
  * The view on screen, written to the page's address so a copied URL opens it
- * (#53). Replaced, not pushed: Back leaves the viewer rather than undoing a
+ * (#53): model, layer, wind, and the run and step. Replaced, not pushed: Back leaves the viewer rather than undoing a
  * layer pick. Nothing is written until a selection exists, so a link is not
  * wiped before it is read, and one naming a model this visitor is not offered
  * gives way to the view they got.
  */
 watch(
-  () => [state.selection, !!windToDraw.value, layerMoment.value] as const,
-  ([selection, wind, moment]) => {
-    if (selection) writePageDeepLink({ ...selection, wind, ...moment });
+  () => [state.selection, !!windToDraw.value, moment.value] as const,
+  ([selection, wind, onScreen]) => {
+    if (selection) writePageDeepLink({ ...selection, wind, ...onScreen });
   },
 );
 
@@ -509,8 +507,11 @@ async function load() {
   try {
     state.catalogue = await loadCatalogue();
     const linked = scalarView.value ? linkedSelection(scalarView.value, link) : null;
-    // Weather's run and times are the symbols', not a layer's: a link's time is for a layer.
-    linkedTime = linked && !isWeather(linked.quantity) && (link.run || link.time) ? link : null;
+    // Weather's run and times are the symbols', not a layer's: a link opening on
+    // Weather finds its time again in them, as a switch to Weather does.
+    const weatherLink = !!linked && isWeather(linked.quantity);
+    linkedTime = linked && !weatherLink && (link.run || link.time) ? link : null;
+    if (weatherLink && link.time) carried = link.time;
     state.selection = scalarView.value
       ? (linked ?? openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false))
       : null;

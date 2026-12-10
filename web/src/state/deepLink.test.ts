@@ -188,25 +188,34 @@ describe("when a link opens (core #958)", () => {
   });
 });
 
-describe("the link's time in the address", () => {
+describe("the run and step in the address (#53)", () => {
   const arrived = "?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z";
   const on = { source: "ifs", quantity: "tp", wind: false };
 
-  it("is kept while the view is on it", () => {
-    expect(writeDeepLink(arrived, { ...on, run: "2026-03-01T00:00:00+00:00", time: "2026-03-01T06:00:00+00:00" })).toBe(
-      "?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z",
-    );
+  it("writes the run and step on screen, in UTC, which a link reads back", () => {
+    const written = writeDeepLink("?source=ifs&quantity=tp", {
+      ...on,
+      run: "2026-03-01T00:00:00+00:00",
+      time: "2026-03-01T06:00:00+00:00",
+    });
+    expect(written).toBe(arrived);
+    expect(at(written.slice(1))).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 1 });
   });
 
-  it("is kept while the view's run and step are not yet known", () => {
-    expect(writeDeepLink(arrived, { ...on, run: null, time: null })).toBe(arrived);
-  });
-
-  it("loses the time once the view steps away, and both once it leaves the run; none is added", () => {
+  it("follows the view as it steps and changes run", () => {
     const stepped = { ...on, run: "2026-03-01T00:00:00+00:00", time: "2026-03-01T00:00:00+00:00" };
-    expect(writeDeepLink(arrived, stepped)).toBe("?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z");
-    const moved = { ...on, run: "2026-03-01T06:00:00+00:00", time: "2026-03-01T06:00:00+00:00" };
-    expect(writeDeepLink(arrived, moved)).toBe("?source=ifs&quantity=tp");
-    expect(writeDeepLink("", moved)).toBe("?source=ifs&quantity=tp");
+    expect(writeDeepLink(arrived, stepped)).toBe("?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T00:00:00Z");
+    const moved = { ...on, run: "2026-03-01T06:00:00+00:00", time: "2026-03-01T12:00:00+00:00" };
+    expect(writeDeepLink(arrived, moved)).toBe("?source=ifs&quantity=tp&run=2026-03-01T06:00:00Z&time=2026-03-01T12:00:00Z");
+  });
+
+  it("keeps what the address holds while the view's run and step are not yet known", () => {
+    expect(writeDeepLink(arrived, { ...on, run: null, time: null })).toBe(arrived);
+    expect(writeDeepLink(arrived, on)).toBe(arrived);
+  });
+
+  it("writes a time the runs route spells with milliseconds or an offset as the same instant", () => {
+    const written = writeDeepLink("", { ...on, run: "2026-03-01T03:00:00.000+03:00", time: "2026-03-01T06:00:00.000Z" });
+    expect(written).toBe("?source=ifs&quantity=tp&run=2026-03-01T00:00:00Z&time=2026-03-01T06:00:00Z");
   });
 });
