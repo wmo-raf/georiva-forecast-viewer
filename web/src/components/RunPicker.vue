@@ -18,6 +18,10 @@
  *
  * In the Weather layer there is one run, the one the symbols were built from,
  * so the pill reads it and offers nothing.
+ *
+ * When the newest run is on screen and every step of it is already past — its
+ * feed has stopped — a tag over the pill says the forecast is out of date, for
+ * as long as it is (`stale` in the store).
  */
 import { ChevronDown } from "lucide-vue-next";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
@@ -110,6 +114,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", closeOnOutside
 
 <template>
   <div class="runpick" ref="root" v-if="runs.length">
+    <span v-if="viewer.stale.value" class="runpick__stale" role="status">Forecast out of date</span>
     <button
       v-if="choosable"
       ref="pillEl"

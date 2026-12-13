@@ -174,7 +174,10 @@ const timeline: Timeline = {
   selected: "2026-03-01T06:00:00+00:00",
 };
 
-const at = (query: string) => linkedMoment(timeline, readDeepLink(`?source=ifs&quantity=tp&${query}`));
+/** Between the older run's two steps, so a run opened at now is told from one opened at its first step. */
+const now = new Date("2026-03-01T05:00:00Z");
+
+const at = (query: string) => linkedMoment(timeline, readDeepLink(`?source=ifs&quantity=tp&${query}`), now);
 
 describe("when a link opens (core #958)", () => {
   it("opens the run and step it names, however the instant is written", () => {
@@ -185,8 +188,8 @@ describe("when a link opens (core #958)", () => {
     });
   });
 
-  it("opens a run it names at its first step when no time is named", () => {
-    expect(at("run=2026-03-01T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 0, missed: {} });
+  it("opens a run it names at now when no time is named", () => {
+    expect(at("run=2026-03-01T00:00:00Z")).toEqual({ run: "2026-03-01T00:00:00+00:00", step: 1, missed: {} });
   });
 
   it("opens a time the run does not hold at its nearest step, and says so", () => {
@@ -226,7 +229,7 @@ describe("when a link opens (core #958)", () => {
     expect(readDeepLink("?run=yesterday&time=soon")).toMatchObject({ run: null, time: null });
     expect(at("run=yesterday")).toBeNull();
     expect(at("")).toBeNull();
-    expect(linkedMoment({ runs: [], selected: null }, readDeepLink("?run=2026-03-01T00:00:00Z"))).toBeNull();
+    expect(linkedMoment({ runs: [], selected: null }, readDeepLink("?run=2026-03-01T00:00:00Z"), now)).toBeNull();
   });
 });
 
