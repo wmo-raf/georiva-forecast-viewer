@@ -16,6 +16,10 @@
  * than skipping it, and the wind never lags the colours. Textures load lazily
  * per step.
  *
+ * The past is shaded up to the start of the current hour, and a line marks
+ * now itself (`state/now.ts`); both follow the clock. Past steps stay
+ * reachable by the buttons and the hand, but playback loops from now.
+ *
  * Before its runs land — on load, and on every model switch — it stands as a
  * skeleton at its final size, so the bar never changes shape underneath it.
  */
@@ -31,6 +35,7 @@ import {
   stepLabel,
   tooltipAnchor,
 } from "../state/daystrip";
+import { nowFractions } from "../state/now";
 import { useViewer } from "../state/store";
 import RunPicker from "./RunPicker.vue";
 
@@ -47,6 +52,9 @@ const playhead = computed(() => {
   const index = cells.value.indexOf(cell);
   return (index + progressWithin(viewer.times.value, viewer.state.step, viewer.zone.value)) / cells.value.length;
 });
+
+/** Where the past ends and now stands across the run, 0 to 1. */
+const clock = computed(() => nowFractions(cells.value, viewer.now.value, viewer.zone.value));
 
 /** Named in one place, `state/daystrip.ts`, so every label of a step matches. */
 const label = computed(() => (viewer.time.value ? stepLabel(viewer.time.value, viewer.zone.value) : ""));
@@ -272,7 +280,7 @@ function scheduleNext() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    if (viewer.state.playing && props.frameReady) viewer.step(+1);
+    if (viewer.state.playing && props.frameReady) viewer.advance();
   }, FRAME_MS);
 }
 
@@ -356,6 +364,15 @@ onBeforeUnmount(() => {
             <!-- Progress, as a video player draws it: a thin track along the
                  top, filled up to the playhead. The fill's end is the
                  position; the label above points at it and is the handle. -->
+            <!-- The past, dimmed, and a line at now: under the progress track,
+                 and never in the hand's way. -->
+            <div v-if="clock.past > 0" class="strip__past" aria-hidden="true" :style="{ width: `${clock.past * 100}%` }"></div>
+            <div
+              v-if="clock.now > 0 && clock.now < 1"
+              class="strip__now"
+              aria-hidden="true"
+              :style="{ left: `${clock.now * 100}%` }"
+            ></div>
             <div class="strip__progress" aria-hidden="true">
               <div
                 class="strip__fill"

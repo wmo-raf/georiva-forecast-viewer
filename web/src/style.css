@@ -1156,6 +1156,22 @@ button {
   display: flex;
 }
 
+/* Over the pill, as the step's label floats over the days: the run on screen
+   forecasts nothing still to come. */
+.runpick__stale {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  white-space: nowrap;
+  background: #f2b233;
+  color: #1a1200;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
 .run {
   position: relative;
   display: flex;
@@ -1462,6 +1478,29 @@ button {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--fv-muted);
+}
+
+/* The run's past, from its start to the start of the current hour: dimmed,
+   still clickable through. */
+.strip__past {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* Now itself, a hairline across the days. */
+.strip__now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fv-fg);
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 /* Over the whole track, which the scroller clips to its rounding. The track

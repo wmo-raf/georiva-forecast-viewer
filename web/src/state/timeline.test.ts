@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunsResponse } from "../api/types";
-import { buildTimeline, overlayTime, pairSteps, stepIndex } from "./timeline";
+import { buildTimeline, overlayTime, pairSteps } from "./timeline";
 
 function run(reference_time: string, valid_times: string[], complete = true) {
   return { reference_time, complete, status: complete ? "closed" : "open", revision: 0, version: 1, valid_times };
@@ -51,19 +51,6 @@ describe("a layer's timeline is its variable's runs and steps", () => {
   it("has nothing selected when no run holds the variable", () => {
     const none = { ...precipitation, latest_complete: null, runs: [run("2026-11-04T00:00:00+00:00", [], false)] };
     expect(buildTimeline(none, null)).toEqual({ runs: [], selected: null });
-  });
-});
-
-describe("stepping wraps within the run", () => {
-  it("steps forward and wraps to the start", () => {
-    expect(stepIndex(0, 3, +1)).toBe(1);
-    expect(stepIndex(2, 3, +1)).toBe(0);
-  });
-  it("steps back and wraps to the end", () => {
-    expect(stepIndex(0, 3, -1)).toBe(2);
-  });
-  it("stays put with no steps", () => {
-    expect(stepIndex(0, 0, +1)).toBe(0);
   });
 });
 

@@ -19,6 +19,7 @@
 
 import type { Catalogue } from "../api/types";
 import type { Missed } from "./linkNotice";
+import { openingStep } from "./now";
 import { models, type Selection } from "./selection";
 import type { Timeline } from "./timeline";
 import { isWeather, nearestStep } from "./weather";
@@ -125,18 +126,18 @@ export interface LinkedMoment {
  * `buildTimeline` offered it — or null when it names no run or time, or there
  * is no run to open.
  *
- * A run the viewer offers opens at the step nearest the time named, or at its
- * first step when none is. A run it does not offer — incomplete, or aged out —
+ * A run the viewer offers opens at the step nearest the time named, or at
+ * now (`openingStep`) when none is. A run it does not offer — incomplete, or aged out —
  * opens as the run the viewer opens on anyway, at the step nearest the same
  * moment: the time is what was shared, the run only how old the forecast was.
  * `missed` says what was not opened as asked.
  */
-export function linkedMoment(timeline: Timeline, link: DeepLink): LinkedMoment | null {
+export function linkedMoment(timeline: Timeline, link: DeepLink, now: Date): LinkedMoment | null {
   if (!link.run && !link.time) return null;
   const asked = link.run ? timeline.runs.find((r) => sameInstant(r.reference_time, link.run)) : undefined;
   const run = asked ?? timeline.runs.find((r) => r.reference_time === timeline.selected);
   if (!run) return null;
-  const step = link.time ? nearestStep(run.valid_times, link.time) : 0;
+  const step = link.time ? nearestStep(run.valid_times, link.time) : openingStep(run.valid_times, now);
   const shown = run.valid_times[step];
   const missed: LinkedMoment["missed"] = {};
   if (link.run && !asked) missed.run = { asked: link.run, shown: run.reference_time, at: shown ?? null };

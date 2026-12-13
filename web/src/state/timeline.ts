@@ -40,12 +40,6 @@ export function buildTimeline(runs: RunsResponse, onScreen: string | null): Time
   return { runs: offered, selected };
 }
 
-/** The next step index, wrapping at either end. */
-export function stepIndex(current: number, count: number, delta: number): number {
-  if (count === 0) return 0;
-  return (((current + delta) % count) + count) % count;
-}
-
 /**
  * The time an overlay (wind, pressure) is drawn at: the step on screen if the
  * overlay holds it, else nothing — it leaves the map quietly rather than fail

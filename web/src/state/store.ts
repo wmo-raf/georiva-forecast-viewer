@@ -15,7 +15,8 @@ import { extentOf, type Extent } from "../map/framing";
 import { symbolsAt } from "../map/symbols";
 import { drawnParameter, type Frame } from "./drawn";
 import { selectQuantity, selectSource, sourceOf, type Selection } from "./selection";
-import { buildTimeline, overlayTime, pairSteps, stepIndex, type Timeline, type TimelineRun } from "./timeline";
+import { isStale, openingStep, playNext } from "./now";
+import { buildTimeline, overlayTime, pairSteps, type Timeline, type TimelineRun } from "./timeline";
 import { isWeather, nearestStep, openingSelection, railView } from "./weather";
 import {
   loadPressureSettings,
@@ -149,6 +150,14 @@ const localZone = browserZone();
 /** The IANA zone every valid time on screen is read in. */
 const zone = computed(() => zoneOf(state.timeMode, localZone));
 
+/**
+ * The clock, read again every minute: what the strip marks as past, and where
+ * its now marker stands, keep up with it. The step on screen never does — a run
+ * opens at now (`openingStep`), and stays where it was opened.
+ */
+const now = ref(new Date());
+if (typeof window !== "undefined") window.setInterval(() => (now.value = new Date()), 60_000);
+
 
 /** One source's model across the catalogue: a quantity switch to the same collection keeps its EDR description. */
 const keyOf = (source: Source) => `${source.catalog}/${source.collection}`;
@@ -264,6 +273,16 @@ const run = computed(() => {
 const times = computed(() => run.value?.valid_times ?? []);
 
 const time = computed(() => times.value[state.step] ?? null);
+
+/**
+ * The newest run on offer forecasts nothing still to come — its feed has
+ * stopped — and it is the one on screen. An older run picked on purpose is not
+ * flagged: it is old because the visitor chose it.
+ */
+const stale = computed(() => {
+  if (!run.value || !isStale(times.value, now.value)) return false;
+  return weather.value || state.timeline?.runs[0]?.reference_time === run.value.reference_time;
+});
 
 /**
  * The run and step on screen, or nulls while they are unknown — a layer still
@@ -508,10 +527,24 @@ watch(
  */
 let carried: string | null = null;
 
+/**
+ * Weather's times are the symbols', which land after the selection moved to
+ * them: a Weather source opened afresh — on load, or by a model switch — opens
+ * at now once they are on screen.
+ */
+let openWeatherAtNow = false;
+
 watch(times, (next) => {
-  if (carried === null || next.length === 0) return;
-  state.step = nearestStep(next, carried);
-  carried = null;
+  if (next.length === 0) return;
+  if (carried !== null) {
+    state.step = nearestStep(next, carried);
+    carried = null;
+  } else if (openWeatherAtNow && weather.value) {
+    state.step = openingStep(next, new Date());
+  } else {
+    return;
+  }
+  openWeatherAtNow = false;
 });
 
 async function load() {
@@ -527,6 +560,7 @@ async function load() {
     state.selection = scalarView.value
       ? (linked ?? openingSelection(scalarView.value, state.catalogue.weather?.opens ?? false))
       : null;
+    openWeatherAtNow = carried === null && isWeather(state.selection?.quantity);
     if (scalarView.value && state.selection) noteMissed(selectionMissed(scalarView.value, link, state.selection));
     if (weatherLink && (link.run || link.time)) noteWeatherMissed();
     state.status = state.selection ? "ready" : "empty";
@@ -584,10 +618,11 @@ async function loadLayer(current: Source, variable: string, keepRun: string | nu
     state.edrFor = model;
     state.timeline = buildTimeline(runs, keepRun);
     state.timelineFor = key;
-    // The step a switch carried (`carried`) is found again once these times are on screen.
-    state.step = 0;
+    // At now; the step a switch carried (`carried`) is found again once these times are on screen instead.
+    const opened = state.timeline.runs.find((r) => r.reference_time === state.timeline?.selected);
+    state.step = openingStep(opened?.valid_times ?? [], new Date());
     // The link's run and step, on the first layer only; one the viewer does not offer opens its usual.
-    const moment = linked ? linkedMoment(state.timeline, linked) : null;
+    const moment = linked ? linkedMoment(state.timeline, linked, new Date()) : null;
     if (moment) {
       state.timeline.selected = moment.run;
       state.step = moment.step;
@@ -620,11 +655,12 @@ function pickQuantity(slug: string) {
   // Every layer has its own steps, so the moment on screen is found again in
   // the new one rather than reset to its start.
   carried = time.value;
+  openWeatherAtNow = false;
   state.selection = selectQuantity(scalarView.value, state.selection, slug);
 }
 
 /**
- * Another model opens on its latest run at its first step, on the quantity on
+ * Another model opens on its latest run at now, on the quantity on
  * the map when it draws it, else on its own first. A quantity picked in the
  * rail that moves the model keeps the moment instead (`pickQuantity`).
  */
@@ -633,6 +669,7 @@ function pickSource(slug: string) {
   carried = null;
   const next = selectSource(scalarView.value, state.selection, slug);
   if (isWeather(next.quantity) !== weather.value) state.playing = false;
+  openWeatherAtNow = isWeather(next.quantity);
   state.selection = next;
 }
 
@@ -668,16 +705,18 @@ function setPressure(changes: Partial<PressureSettings>) {
 function pickRun(referenceTime: string) {
   // In Weather there is one run, the symbols', and nothing to pick.
   if (weather.value) return;
-  if (state.timeline?.runs.some((r) => r.reference_time === referenceTime)) {
-    // Another run opens at its first step; a time carried from a switch whose layer never loaded is not this one's.
+  const picked = state.timeline?.runs.find((r) => r.reference_time === referenceTime);
+  if (state.timeline && picked) {
+    // Another run opens at now; a time carried from a switch whose layer never loaded is not this one's.
     carried = null;
     state.timeline.selected = referenceTime;
-    state.step = 0;
+    state.step = openingStep(picked.valid_times, new Date());
   }
 }
 
-function step(delta: number) {
-  state.step = stepIndex(state.step, times.value.length, delta);
+/** Playback's next step: on through the run, and from its end back to now (`playNext`). */
+function advance() {
+  state.step = playNext(times.value, state.step, new Date());
 }
 
 function setStep(index: number) {
@@ -706,6 +745,8 @@ export function useViewer() {
     run,
     times,
     time,
+    now,
+    stale,
     variable,
     parameter,
     selectedScalar,
@@ -731,7 +772,7 @@ export function useViewer() {
     pickQuantity,
     pickSource,
     pickRun,
-    step,
+    advance,
     setStep,
     setPlaying,
     setWind,
