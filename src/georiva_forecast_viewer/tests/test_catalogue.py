@@ -6,16 +6,25 @@ see is absent, not forbidden, and another organisation's rows never appear
 however they are named.
 """
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import ANY
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from wagtail.models import Site
 
-from georiva.core.machine_plane.addresses import render_config_token, vector_render_config_token
+from georiva.core.machine_plane.addresses import (
+    render_config_token,
+    titiler_encoded_preview_url,
+    titiler_vector_preview_url,
+    vector_render_config_token,
+)
+from georiva.core.models import Asset, Item
+from georiva.ingestion.models import RunIngestion
 from georiva.organisations.testing import DEFAULT_TEST_ORG_SLUG, dial_org, join_org, org_host
 from georiva_forecast_viewer.models import ForecastViewerSettings, Quantity
 from georiva_forecast_viewer.pyramid import pyramid_in
@@ -141,6 +150,40 @@ class CatalogueTests(TestCase):
         self.assertEqual(scalar["sources"][0]["version"], render_config_token(variables["t2m"]))
         expected = vector_render_config_token(variables["10u"], variables["10v"])
         self.assertEqual(vector["sources"][0]["version"], expected)
+        self.assertEqual(vector["sources"][0]["u_version"], render_config_token(variables["10u"]))
+        self.assertEqual(vector["sources"][0]["v_version"], render_config_token(variables["10v"]))
+
+    def test_the_tokens_and_the_listed_data_versions_make_the_v_core_writes(self):
+        """The web joins the two (``web/src/api/addresses.ts``); core keeps a texture only under its own spelling."""
+        ifs = make_source(make_collection("ecmwf-ifs"), slug="ifs")
+        bind(ifs, make_quantity("t2m"), variable="t2m")
+        bind(ifs, make_quantity("wind10", kind=Quantity.Kind.VECTOR), u="10u", v="10v")
+        variables = {v.slug: v for v in ifs.collection.variables.all()}
+        run = datetime(2026, 9, 2, tzinfo=UTC)
+        RunIngestion.objects.create(collection=ifs.collection, reference_time=run, status=RunIngestion.Status.CLOSED)
+        item = Item.objects.create(collection=ifs.collection, reference_time=run, time=run + timedelta(hours=6))
+        for slug, variable in variables.items():
+            Asset.objects.create(
+                item=item, variable=variable, href=f"{slug}.tif", format=Asset.Format.COG, checksum=slug
+            )
+
+        def data_version(slug):
+            listing = self.client.get("/api/runs/models/ecmwf-ifs/", {"variable": slug}).json()["runs"][0]
+            if "data_versions" not in listing:
+                self.skipTest("this core lists no data versions (core #1080)")
+            return listing["data_versions"][0]
+
+        def v_of(url):
+            return parse_qs(urlsplit(url).query)["v"][0]
+
+        scalar, vector = (quantity["sources"][0] for quantity in self._quantities())
+        self.assertEqual(
+            f"{scalar['version']}-{data_version('t2m')}", v_of(titiler_encoded_preview_url(item, variables["t2m"]))
+        )
+        self.assertEqual(
+            f"{vector['u_version']}-{data_version('10u')}.{vector['v_version']}-{data_version('10v')}",
+            v_of(titiler_vector_preview_url(item, variables["10u"], variables["10v"])),
+        )
 
     def test_a_vector_quantity_carries_the_u_v_pair(self):
         wind = make_quantity("wind10", name="10 m wind", kind=Quantity.Kind.VECTOR)

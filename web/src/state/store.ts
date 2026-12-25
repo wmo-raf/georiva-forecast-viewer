@@ -10,13 +10,13 @@
 import { computed, reactive, ref, shallowRef, watch } from "vue";
 import { encodedPreviewUrl, vectorPreviewUrl } from "../api/addresses";
 import { loadCatalogue, loadEdr, loadPlaces, loadRuns } from "../api/client";
-import type { Catalogue, EdrCollection, EdrParameter, PlacesMatrix, Quantity, RunsResponse, Source } from "../api/types";
+import type { Catalogue, EdrCollection, EdrParameter, PlacesMatrix, Quantity, Run, RunsResponse, Source } from "../api/types";
 import { extentOf, type Extent } from "../map/framing";
 import { symbolsAt } from "../map/symbols";
 import { drawnParameter, type Frame } from "./drawn";
 import { selectQuantity, selectSource, sourceOf, type Selection } from "./selection";
 import { isStale, openingStep, playNext } from "./now";
-import { buildTimeline, overlayTime, pairSteps, type Timeline, type TimelineRun } from "./timeline";
+import { buildTimeline, dataVersion, overlayTime, pairSteps, type Timeline, type TimelineRun } from "./timeline";
 import { isWeather, nearestStep, openingSelection, railView } from "./weather";
 import {
   loadPressureSettings,
@@ -335,7 +335,8 @@ const shownParameter = computed(() => drawnParameter(frame.value, selectedScalar
 const textureUrl = computed(() => {
   const org = state.catalogue?.config.org;
   if (!org || !source.value || !variable.value || !time.value || !run.value) return null;
-  return encodedPreviewUrl(org, source.value, variable.value, time.value, run.value.reference_time);
+  const data = dataVersion(run.value, time.value);
+  return encodedPreviewUrl(org, source.value, variable.value, time.value, run.value.reference_time, data);
 });
 
 /**
@@ -378,6 +379,16 @@ function runsFor(current: Source, variable: string): Promise<RunsResponse> {
   return pending;
 }
 
+/** One overlay variable's listing of the run on screen: null where its answer has none, or is not in. */
+function listedRun(variable: string): Run | null {
+  if (!source.value || !run.value) return null;
+  // The wind and pressure bindings are of the selected source's own model.
+  const answer = variableRuns[variableKey(source.value, variable)];
+  const reference = run.value.reference_time;
+  const listed = answer?.runs.find((r) => r.reference_time === reference) ?? answer?.latest_complete;
+  return listed?.reference_time === reference ? listed : null;
+}
+
 /**
  * One overlay variable's steps in the run on screen: null until its answer is
  * in. If its answer failed, every step of the raster — the overlay is then
@@ -385,14 +396,10 @@ function runsFor(current: Source, variable: string): Promise<RunsResponse> {
  */
 function stepsOf(variable: string | undefined): string[] | null {
   if (!variable || !source.value || !run.value) return null;
-  // The wind and pressure bindings are of the selected source's own model.
   const key = variableKey(source.value, variable);
   if (failedRuns[key]) return times.value;
-  const answer = variableRuns[key];
-  if (!answer) return null;
-  const reference = run.value.reference_time;
-  const listed = answer.runs.find((r) => r.reference_time === reference) ?? answer.latest_complete;
-  return listed?.reference_time === reference ? (listed.valid_times ?? []) : [];
+  if (!variableRuns[key]) return null;
+  return listedRun(variable)?.valid_times ?? [];
 }
 
 /** The overlays' own steps are asked for as soon as they are wanted, beside the layer's. */
@@ -437,13 +444,17 @@ const windTextureUrl = computed(() => {
   // out of this computed and take the map down with it. No wind is the honest
   // answer to half a pair.
   if (!org || !wind?.u || !wind.v || !windTime.value || !run.value) return null;
-  return vectorPreviewUrl(org, wind, windTime.value, run.value.reference_time);
+  // Each component's step has its own data: a correction to either is another texture.
+  return vectorPreviewUrl(org, wind, windTime.value, run.value.reference_time, {
+    u: dataVersion(listedRun(wind.u), windTime.value),
+    v: dataVersion(listedRun(wind.v), windTime.value),
+  });
 });
 
 /**
  * The pressure variable's texture for the same run and step as the raster.
  *
- * Keyed by the pressure variable's own token, not the source's: the source
+ * Keyed by the pressure variable's own token and data, not the source's: the source
  * listing's `version` is the selected scalar's, and an immutable reply cached
  * under it would keep msl at a range it no longer has. When msl is itself the
  * selected raster, this is the raster's URL, and the browser's cache answers
@@ -459,6 +470,7 @@ const pressureTextureUrl = computed(() => {
     pressure.variable,
     pressureTime.value,
     run.value.reference_time,
+    dataVersion(listedRun(pressure.variable), pressureTime.value),
     pressure.version,
   );
 });

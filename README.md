@@ -118,11 +118,20 @@ Each layer's timeline is its own variable's steps, read from `/api/runs/…` wit
 `main` at or after `fe7cc86` (#898)**; core has no tagged release with it yet.
 An older core has no such filter, and the viewer does not fall back.
 
+That listing also says which data each step holds (`data_versions`, core #1080).
+A texture's `v=` is the variable's render-config token (`version` above) and the
+step's data version, `{token}-{data version}`; the wind's is one such part for u
+and one for v, joined by a dot, from the binding's `u_version` and `v_version`.
+Core lets caches keep a texture only under exactly that, and a corrected step has
+another version, so it is fetched again. Against a core that lists no data
+versions the token stands alone (for wind, `version`, the pair's joint one), and
+the viewer draws as before.
+
 `pressure` rides on every listing of a source that binds the organisation's
 pressure quantity, and is absent otherwise. The web stays unit-blind:
 `interval` is already in the texture's unit (here msl is stored in Pa, so 4 hPa
 is 400), `to_hpa` is the one factor an H/L label needs, and `version` is the
-pressure variable's own render-config token for its texture's `v=`. A variable
+pressure variable's own render-config token, which its texture's `v=` opens with. A variable
 whose unit stops being a pressure after it was bound (a unit is core's to edit)
 drops the overlay for that source with a logged warning; the route still
 answers.
