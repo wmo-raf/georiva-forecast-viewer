@@ -10,7 +10,7 @@ into `../src/georiva_forecast_viewer/static/forecast_viewer/` on release, where
 | Need | Route |
 |---|---|
 | Quantities, sources, map config | `GET /api/forecast-viewer/` (the plugin) |
-| Which runs are complete, which is latest | `GET /api/runs/<catalog>/<collection>/` |
+| Which runs are complete, which is latest, and which data each step holds, for its texture's `v=` | `GET /api/runs/<catalog>/<collection>/?variable=` |
 | Each run's valid times, unit, and render contract (colour table, encoding curve, legend, unscale range) | `GET /api/edr/collections/<collection>/` |
 | One step's value-encoded texture | `GET /titiler/<org>/<catalog>/<collection>/<variable>/encoded-preview.png?time=&reftime=` |
 | One step's wind pair, as two bands | `GET /titiler/<org>/<catalog>/<collection>/vector-preview.png?u_variable=&v_variable=&time=&reftime=` |

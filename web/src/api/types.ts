@@ -84,8 +84,15 @@ export interface Source {
    * Core's render-config token for the texture URL's `v=`: the reply is
    * immutable, so a change to the variable's range or clipping must be a
    * different URL (ADR 0021). Minted by the plugin, never by the web.
+   *
+   * Half of the `v=` core writes, on a scalar: the step's data version follows
+   * it (`Run.data_versions`). A vector source's is the pair's joint token,
+   * for a core that lists no data versions; `u_version` and `v_version` are
+   * the halves where it does.
    */
   version: string;
+  u_version?: string;
+  v_version?: string;
   pressure?: PressureOverlay;
   /**
    * The Forti forecast model whose town forecasts this source's weather
@@ -134,6 +141,11 @@ export interface Run {
    * #896). Absent from a core older than that, which ignores the parameter.
    */
   valid_times?: string[];
+  /**
+   * Which data each of `valid_times` holds, in the same order: another one
+   * once that step is corrected (core #1080). Absent from a core older than that.
+   */
+  data_versions?: string[];
 }
 
 /** `GET /api/edr/collections/<slug>/`, the parts the viewer reads. */

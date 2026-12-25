@@ -129,10 +129,16 @@ def describe_source(binding):
     # carry: the reply is immutable for a year, and only the token makes an
     # edit to the variable's range or clipping a *different* URL (ADR 0021).
     # Minted here, in process, because the web may not spell it (ADR 0013).
+    # Core's ``v=`` also names each step's data (core #1080), which the web
+    # adds from the runs route. For a vector it is one such pair per component,
+    # so each has its own token; ``version``, the pair's joint one, is for a
+    # core that lists no data versions.
     if binding.quantity.kind == binding.quantity.Kind.VECTOR:
         described["u"] = binding.u_variable.slug
         described["v"] = binding.v_variable.slug
         described["version"] = vector_render_config_token(binding.u_variable, binding.v_variable)
+        described["u_version"] = render_config_token(binding.u_variable)
+        described["v_version"] = render_config_token(binding.v_variable)
     else:
         described["variable"] = binding.variable.slug
         described["version"] = render_config_token(binding.variable)

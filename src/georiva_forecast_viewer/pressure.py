@@ -33,8 +33,8 @@ def hpa_per_unit(variable):
 def describe_pressure(variable, interval_hpa):
     """What the web needs to draw ``variable`` as isobars, or ``None`` if it cannot be.
 
-    ``version`` is the variable's own render-config token, the ``v=`` its
-    texture URL must carry (ADR 0021). The source's ``version`` beside it is
+    ``version`` is the variable's own render-config token, which the ``v=`` of
+    its texture URL opens with (ADR 0021). The source's ``version`` beside it is
     the token of whichever variable that listing is for, and keying the
     pressure texture by it would cache msl against another variable's range.
     """

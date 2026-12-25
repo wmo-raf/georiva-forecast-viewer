@@ -46,7 +46,7 @@ describe("every address the viewer asks GeoRiva for", () => {
   });
 
   it("another variable of the same source, keyed by that variable's own token", () => {
-    const url = encodedPreviewUrl("kmd", source, "msl", "2026-11-03T15:00:00+00:00", null, "ee99ff00");
+    const url = encodedPreviewUrl("kmd", source, "msl", "2026-11-03T15:00:00+00:00", null, undefined, "ee99ff00");
     expect(url).toBe("/titiler/kmd/models/ecmwf-ifs/msl/encoded-preview.png?time=2026-11-03T15%3A00%3A00%2B00%3A00&v=ee99ff00");
   });
 
@@ -64,6 +64,32 @@ describe("every address the viewer asks GeoRiva for", () => {
       "/titiler/kmd/models/ecmwf-ifs/vector-preview.png" +
         "?u_variable=10u&v_variable=10v&time=2026-11-03T15%3A00%3A00Z&v=ef56ab78",
     );
+  });
+
+  // The two `v` strings core's own tests hold, for the same renders and data
+  // (`RunDataVersionTests` in core's `ingestion/tests/test_run_api.py`): core
+  // keeps a texture cacheable only under exactly this spelling (core #1080).
+  const v = (url: string) => new URLSearchParams(url.split("?")[1]).get("v");
+  const step = "2026-09-02T06:00:00+00:00";
+  const run = "2026-09-02T00:00:00+00:00";
+
+  it("names a step's data after the render token, as core does", () => {
+    const single = { ...source, version: "fd3ed983" };
+    expect(v(encodedPreviewUrl("kmd", single, "t2m", step, run, "e5f6ef6c"))).toBe("fd3ed983-e5f6ef6c");
+    expect(v(encodedPreviewUrl("kmd", source, "msl", step, run, "e5f6ef6c", "fd3ed983"))).toBe("fd3ed983-e5f6ef6c");
+  });
+
+  it("names each component's render and data in a vector texture, u's first, as core does", () => {
+    const pair = { ...wind, u_version: "fd3ed983", v_version: "934dea70" };
+    expect(v(vectorPreviewUrl("kmd", pair, step, run, { u: "e5f6ef6c", v: "5ea71b38" }))).toBe(
+      "fd3ed983-e5f6ef6c.934dea70-5ea71b38",
+    );
+  });
+
+  it("keys a vector texture by the pair's joint token unless both components' data are known", () => {
+    const pair = { ...wind, u_version: "fd3ed983", v_version: "934dea70" };
+    expect(v(vectorPreviewUrl("kmd", pair, step, run, { u: "e5f6ef6c" }))).toBe("ef56ab78");
+    expect(v(vectorPreviewUrl("kmd", pair, step, run))).toBe("ef56ab78");
   });
 
   it("has no vector address for a source that is not a bound pair", () => {
