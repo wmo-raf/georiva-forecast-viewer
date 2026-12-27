@@ -68,7 +68,7 @@ import * as maplibregl from "maplibre-gl";
 import { setWorkerUrl, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 import { ContourLayer, HighLowLayer, ImageInterpolation, ImageType, ParticleLayer, RasterLayer } from "weatherlayers-gl";
 import type { PressureOverlay, ViewerConfig } from "../api/types";
 import type { Frame } from "../state/drawn";
@@ -90,12 +90,14 @@ import { hovers, readout } from "../map/readout";
 import { readScalar } from "../map/sample";
 import { spokenFor } from "../map/symbols";
 import { loadTexture, type Texture } from "../map/texture";
-import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, type Extent } from "../map/framing";
+import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, panIntoView, type Extent } from "../map/framing";
 import { serveWeatherIcons } from "../map/weatherIcons";
 import { openingOptions, resetMove } from "../map/openingView";
 import { attachMap } from "../map/zoom";
 import { usePointForecast, type Pick } from "../state/pointForecast";
 import { useViewer } from "../state/store";
+import { useLayout } from "../ui/layout";
+import { useSheet } from "../ui/sheet";
 import PointPopup from "./PointPopup.vue";
 
 setWorkerUrl(workerUrl);
@@ -164,6 +166,8 @@ const emit = defineEmits<{
 }>();
 
 const viewer = useViewer();
+const { layout, phone } = useLayout();
+const sheet = useSheet();
 const container = ref<HTMLDivElement | null>(null);
 /** The view the particle budget is sized against; null until the map has laid out. */
 const viewport = ref<Bounds | null>(null);
@@ -447,6 +451,8 @@ function pickAt(event: MapMouseEvent): Pick | null {
 }
 
 function onClick(event: MapMouseEvent) {
+  // A tap that closes a phone's sheet asks for nothing else.
+  if (sheet.close()) return;
   const model = viewer.symbolsModel.value;
   if (!viewer.weather.value || !model) return;
   const place = pickAt(event);
@@ -499,6 +505,40 @@ watch(
 );
 
 watch(() => props.bottomInset, keepPinClear);
+
+/**
+ * On a phone the popup stands on a fixed side of its pin — over it held
+ * upright, beside it held sideways — and the map pans until it is clear of the
+ * chrome: there is not the room for MapLibre to choose a side that is.
+ */
+function placePopup() {
+  if (!popup) return;
+  popup.options.anchor = layout.value === "upright" ? "bottom" : layout.value === "sideways" ? "left" : undefined;
+  if (popup.isOpen()) popup.setOffset(popup.options.offset);
+}
+
+async function keepPopupClear() {
+  // Its content is rendered by Vue, and grows as the forecast lands.
+  await nextTick();
+  const element = popup?.getElement();
+  if (!map || !container.value || !phone.value || !popup?.isOpen() || !element) return;
+  const page = container.value.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  const chrome = chromePadding();
+  // Held sideways the choices are only in the left-hand corner, and the height is needed.
+  const top = layout.value === "sideways" ? 8 : chrome.top;
+  const [x, y] = panIntoView(
+    { left: box.left - page.left, top: box.top - page.top, right: box.right - page.left, bottom: box.bottom - page.top },
+    { left: chrome.left, top, right: page.width - chrome.right, bottom: page.height - chrome.bottom },
+  );
+  if (x || y) map.panBy([x, y], { duration: reducedMotion() ? 0 : 300 });
+}
+
+watch(() => [point.state.pin, point.popupOpen.value, point.state.status], keepPopupClear, { flush: "post" });
+watch(layout, () => {
+  placePopup();
+  void keepPopupClear();
+});
 
 /** The place classes the label layers draw, as a filter on the basemap's own tiles. */
 const VALUED_PLACES = ["match", ["get", "class"], VALUED_CLASSES, true, false] as FilterSpecification;
@@ -639,7 +679,6 @@ watch(viewer.basemap, applyBasemap);
  * moves the map first.
  */
 const framer = new Framer();
-const NARROW = "(max-width: 720px)";
 
 function viewExtent(): Extent | null {
   if (!map) return null;
@@ -651,7 +690,7 @@ function viewExtent(): Extent | null {
 function chromePadding() {
   const rail = document.getElementById("layers-menu");
   return fitPadding({
-    narrow: window.matchMedia?.(NARROW).matches ?? false,
+    layout: layout.value,
     railOpen: !!rail && rail.offsetParent !== null,
   });
 }
@@ -697,6 +736,24 @@ watch(viewer.frameRequests, () => {
 });
 watch(viewer.frameBounds, frame);
 
+/**
+ * On a phone the map's credit starts as its ⓘ button alone, a tap from the
+ * whole of it. MapLibre opens a compact credit itself, once, when the first
+ * source with one arrives; this closes it then, and leaves it to the visitor.
+ */
+let creditWatch: MutationObserver | null = null;
+
+function startCreditClosed(root: HTMLElement) {
+  const credit = root.querySelector(".maplibregl-ctrl-attrib");
+  if (!phone.value || !credit) return;
+  creditWatch = new MutationObserver(() => {
+    if (!credit.classList.contains("maplibregl-compact-show")) return;
+    creditWatch?.disconnect();
+    credit.classList.remove("maplibregl-compact-show");
+  });
+  creditWatch.observe(credit, { attributes: true, attributeFilter: ["class"] });
+}
+
 function readViewport() {
   if (!map) return;
   const bounds = map.getBounds();
@@ -714,6 +771,7 @@ onMounted(() => {
     ...openingOptions(props.config.default_view, chromePadding()),
     attributionControl: { compact: true },
   });
+  startCreditClosed(container.value);
   // No NavigationControl: zoom lives in the toolbar, which drives this map
   // through `map/zoom.ts`.
   attachMap(map, resetView);
@@ -738,6 +796,7 @@ onMounted(() => {
     // Clear of the dot, whichever side the popup opens on.
     offset: 12,
   }).setDOMContent(content);
+  placePopup();
   // Its ✕, or Escape: the pin goes with it. A no-op once the meteogram is on.
   popup.on("close", () => {
     if (!closingPopup) point.dismiss();
@@ -768,6 +827,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  creditWatch?.disconnect();
   attachMap(null);
   raster.shows.value = null;
   pin?.remove();

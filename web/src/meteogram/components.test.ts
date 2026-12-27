@@ -54,6 +54,22 @@ describe("Meteogram", () => {
     expect(wrapper.text()).toContain("No forecast data");
   });
 
+  it("holds the left-hand scales in place once the chart is scrolled from under them", async () => {
+    wrapper = mount(Meteogram, { props: { ...base, width: 560 } });
+    const scroller = wrapper.find(".meteogram__scroller");
+    expect(wrapper.find(".meteogram__held").exists()).toBe(false);
+
+    scroller.element.scrollLeft = 120;
+    await scroller.trigger("scroll");
+    const held = wrapper.findAll(".meteogram__held text").map((t) => t.text());
+    expect(held.some((label) => label.endsWith("°"))).toBe(true);
+    expect(held).toContain("0");
+
+    scroller.element.scrollLeft = 0;
+    await scroller.trigger("scroll");
+    expect(wrapper.find(".meteogram__held").exists()).toBe(false);
+  });
+
   it("draws the icons the map draws", () => {
     wrapper = mount(Meteogram, { props: { ...base, width: 900 } });
     const images = wrapper.findAll("image.meteogram__symbol-icon");

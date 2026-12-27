@@ -20,6 +20,11 @@
  * now itself (`state/now.ts`); both follow the clock. Past steps stay
  * reachable by the buttons and the hand, but playback loops from now.
  *
+ * On a phone the exact step stands in a row of its own above the days, between
+ * the two step buttons, so the days have the width and nothing floats over the
+ * map. That row also holds what the `run` and `legend` slots are given. The
+ * days are still the hand's way through the run, as on a desktop.
+ *
  * Before its runs land — on load, and on every model switch — it stands as a
  * skeleton at its final size, so the bar never changes shape underneath it.
  */
@@ -33,13 +38,16 @@ import {
   progressWithin,
   stepAtFraction,
   stepLabel,
+  stepParts,
   tooltipAnchor,
 } from "../state/daystrip";
 import { nowFractions } from "../state/now";
 import { useViewer } from "../state/store";
+import { useLayout } from "../ui/layout";
 import RunPicker from "./RunPicker.vue";
 
 const viewer = useViewer();
+const { phone } = useLayout();
 const props = defineProps<{ frameReady: boolean }>();
 
 const cells = computed(() => dayCells(viewer.times.value, viewer.zone.value));
@@ -58,6 +66,9 @@ const clock = computed(() => nowFractions(cells.value, viewer.now.value, viewer.
 
 /** Named in one place, `state/daystrip.ts`, so every label of a step matches. */
 const label = computed(() => (viewer.time.value ? stepLabel(viewer.time.value, viewer.zone.value) : ""));
+
+/** The same, in two lines, for a phone. */
+const parts = computed(() => (viewer.time.value ? stepParts(viewer.time.value, viewer.zone.value) : null));
 
 // ---- prev / next ----
 
@@ -293,6 +304,9 @@ watch(
       timer = null;
     }
   },
+  // The strip is made anew when the page crosses between a phone's layout and
+  // the desktop's, and a run already playing must play on.
+  { immediate: true },
 );
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer);
@@ -303,13 +317,36 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="strip" v-if="cells.length">
-    <RunPicker />
+    <RunPicker v-if="!phone" />
+    <div v-else class="strip__times">
+      <div class="strip__stepper">
+        <button type="button" class="strip__nudge" aria-label="Previous step" :disabled="atFirst" @click="nudge(-1)">
+          <ChevronLeft :size="20" aria-hidden="true" />
+        </button>
+        <div class="strip__step" :aria-live="dragging ? 'off' : 'polite'">
+          <span class="strip__when">{{ parts?.when }}</span>
+          <span class="strip__zone">{{ parts?.zone }}</span>
+        </div>
+        <button type="button" class="strip__nudge" aria-label="Next step" :disabled="atLast" @click="nudge(+1)">
+          <ChevronRight :size="20" aria-hidden="true" />
+        </button>
+      </div>
+      <slot name="run"></slot>
+      <slot name="legend"></slot>
+    </div>
     <!-- The controls and the days travel together: when the run pill can no
          longer share a line with them, this pair wraps below it rather than
          the days being squeezed to nothing. -->
     <div class="strip__timeline">
       <div class="strip__controls">
-        <button type="button" class="strip__nudge" aria-label="Previous step" :disabled="atFirst" @click="nudge(-1)">
+        <button
+          v-if="!phone"
+          type="button"
+          class="strip__nudge"
+          aria-label="Previous step"
+          :disabled="atFirst"
+          @click="nudge(-1)"
+        >
           <ChevronLeft :size="16" aria-hidden="true" />
         </button>
         <button
@@ -318,10 +355,17 @@ onBeforeUnmount(() => {
           :aria-label="viewer.state.playing ? 'Pause' : 'Play'"
           @click="viewer.setPlaying(!viewer.state.playing)"
         >
-          <Pause v-if="viewer.state.playing" :size="14" aria-hidden="true" />
-          <Play v-else :size="14" aria-hidden="true" />
+          <Pause v-if="viewer.state.playing" :size="phone ? 18 : 14" aria-hidden="true" />
+          <Play v-else :size="phone ? 18 : 14" aria-hidden="true" />
         </button>
-        <button type="button" class="strip__nudge" aria-label="Next step" :disabled="atLast" @click="nudge(+1)">
+        <button
+          v-if="!phone"
+          type="button"
+          class="strip__nudge"
+          aria-label="Next step"
+          :disabled="atLast"
+          @click="nudge(+1)"
+        >
           <ChevronRight :size="16" aria-hidden="true" />
         </button>
       </div>
@@ -332,6 +376,7 @@ onBeforeUnmount(() => {
              read out every step the hand crosses. Outside the scroller, which
              clips, and placed within its visible width. -->
         <div
+          v-if="!phone"
           class="strip__label"
           :class="{ 'strip__label--dragging': dragging }"
           ref="labelEl"
@@ -391,7 +436,22 @@ onBeforeUnmount(() => {
   <!-- Loading, or a load that failed: the strip at its final size, so neither
        it nor the corner beside it moves when the runs land. -->
   <div class="strip" v-else aria-hidden="true">
-    <div class="runpick">
+    <div v-if="phone" class="strip__times">
+      <div class="strip__stepper">
+        <button type="button" class="strip__nudge" disabled tabindex="-1">
+          <ChevronLeft :size="20" aria-hidden="true" />
+        </button>
+        <div class="strip__step">
+          <span class="skel skel--line run__skel" :class="{ 'skel--still': viewer.stalled.value }"></span>
+        </div>
+        <button type="button" class="strip__nudge" disabled tabindex="-1">
+          <ChevronRight :size="20" aria-hidden="true" />
+        </button>
+      </div>
+      <slot name="run"></slot>
+      <slot name="legend"></slot>
+    </div>
+    <div v-else class="runpick">
       <div class="run">
         <span class="run__eyebrow">Run</span>
         <span class="run__value">
@@ -401,13 +461,13 @@ onBeforeUnmount(() => {
     </div>
     <div class="strip__timeline">
       <div class="strip__controls">
-        <button type="button" class="strip__nudge" disabled tabindex="-1">
+        <button v-if="!phone" type="button" class="strip__nudge" disabled tabindex="-1">
           <ChevronLeft :size="16" aria-hidden="true" />
         </button>
         <button type="button" class="strip__play" disabled tabindex="-1">
-          <Play :size="14" aria-hidden="true" />
+          <Play :size="phone ? 18 : 14" aria-hidden="true" />
         </button>
-        <button type="button" class="strip__nudge" disabled tabindex="-1">
+        <button v-if="!phone" type="button" class="strip__nudge" disabled tabindex="-1">
           <ChevronRight :size="16" aria-hidden="true" />
         </button>
       </div>

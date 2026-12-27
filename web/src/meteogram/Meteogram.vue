@@ -2,7 +2,8 @@
 /**
  * A point forecast as Yr draws one: temperature with its weather symbols and
  * precipitation bars above, wind speed, gusts and direction below. Width
- * follows the container down to `minWidth`, then the chart scrolls sideways.
+ * follows the container down to `minWidth`, then the chart scrolls sideways
+ * under its left-hand scales, which stay where they are.
  *
  * Icons come from the caller (`iconResolver`), never from here: the viewer has
  * one icon set, the map's, and this chart draws the same one.
@@ -50,6 +51,9 @@ const arrowId = `${uid}-arrow`;
 
 const measured = useElementWidth(root);
 const chartWidth = computed(() => Math.max(props.width ?? measured.value, props.minWidth));
+
+/** How far the chart is scrolled; past zero its own left-hand scales have gone, and the held copy stands in. */
+const scrolled = ref(0);
 
 const labels = LABELS;
 
@@ -105,7 +109,7 @@ const ariaLabel = computed(() =>
   <div ref="root" class="meteogram">
     <div v-if="!layout" class="meteogram__empty">{{ labels.noForecast }}</div>
 
-    <div v-else class="meteogram__scroller">
+    <div v-else class="meteogram__scroller" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollLeft">
       <svg
         ref="svgRoot"
         class="meteogram__svg"
@@ -397,6 +401,25 @@ const ariaLabel = computed(() =>
       </svg>
     </div>
 
+    <svg
+      v-if="layout && scrolled > 0"
+      class="meteogram__held"
+      :width="layout.plotLeft"
+      :height="layout.totalHeight"
+      aria-hidden="true"
+    >
+      <text
+        v-for="tick in [...layout.tempAxisTicks, ...layout.windAxisTicks]"
+        :key="`${tick.y}`"
+        :x="layout.plotLeft - 8"
+        :y="tick.y + 4"
+        text-anchor="end"
+        class="meteogram__axis-label"
+      >
+        {{ tick.label }}
+      </text>
+    </svg>
+
     <MeteogramTooltip
       v-if="hoveredPoint"
       :title="tooltipTitle"
@@ -423,6 +446,16 @@ const ariaLabel = computed(() =>
 
 .meteogram__scroller {
   overflow-x: auto;
+}
+
+/* The left-hand scales, held over the chart as it scrolls under them. */
+.meteogram__held {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--meteogram-bg, #fff);
+  border-right: 1px solid var(--meteogram-divider-color, #d0d0d0);
+  pointer-events: none;
 }
 
 .meteogram__svg {

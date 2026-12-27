@@ -7,6 +7,7 @@ import {
   progressWithin,
   stepAtFraction,
   stepLabel,
+  stepParts,
   tooltipAnchor,
 } from "./daystrip";
 
@@ -146,6 +147,7 @@ describe("the strip in a zone other than UTC", () => {
 
   it("names a step in the zone, with its offset", () => {
     expect(stepLabel(times[3], zone)).toBe("Wed 4 · 00:00 UTC+3");
+    expect(stepParts(times[3], zone)).toEqual({ when: "Wed 4 · 00:00", zone: "UTC+3" });
   });
 
   it("picks steps back by the zone's hours: every step round-trips", () => {

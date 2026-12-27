@@ -14,8 +14,10 @@ import { iconUrl } from "../map/weatherIcons";
 import { stepLabel } from "../state/daystrip";
 import { placeLabel, stepSummary, usePointForecast } from "../state/pointForecast";
 import { useViewer } from "../state/store";
+import { useLayout } from "../ui/layout";
 
 const viewer = useViewer();
+const { phone } = useLayout();
 const point = usePointForecast();
 
 const summary = computed(() => stepSummary(point.state.forecast, viewer.time.value));
@@ -50,8 +52,18 @@ const when = computed(() =>
       </div>
     </template>
 
+    <!-- A plain button on a phone: a switch that is only ever off is a small target for one press. -->
     <button
-      v-if="point.state.status !== 'outside'"
+      v-if="point.state.status !== 'outside' && phone"
+      type="button"
+      class="pointpop__open"
+      :disabled="point.state.status !== 'ready'"
+      @click="point.setOn(true)"
+    >
+      Show meteogram
+    </button>
+    <button
+      v-else-if="point.state.status !== 'outside'"
       type="button"
       class="pointpop__switch"
       role="switch"
