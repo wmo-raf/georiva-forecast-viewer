@@ -119,10 +119,10 @@ or less, so a short desktop window is not one). `App.vue` puts it on the page
 as a class, and the phone's half of `style.css` hangs off that class; there is
 no media query for it anywhere else.
 
-- `PhoneChrome.vue` is everything over the map: the layer, and the model
-  with its run, along the top with settings and reset view under them; the
-  legend standing on the map (`PhoneLegend.vue`); and one card along the
-  bottom with the days, the step and play. All of it keeps clear of a notch and
+- `PhoneChrome.vue` is everything over the map: the layer along the
+  top, with settings and reset view in the other corner; the legend standing on the map (`PhoneLegend.vue`); and one card along the
+  bottom with the model and its run as its heading, then the days, the step and
+  play. All of it keeps clear of a notch and
   of the swipe bar.
 - One choice is open at a time (`ui/sheet.ts`), and a tap on the map closes it.
   The layers drop from their own button; the models and the settings, being

@@ -1945,19 +1945,14 @@ button {
   position: absolute;
   top: 12px;
   left: var(--fv-left);
-  right: var(--fv-right);
+  /* The map buttons have the other corner. */
+  right: calc(var(--fv-right) + var(--fv-touch) + 10px);
   /* Over the notices and the legend, for the list of layers that drops from it. */
   z-index: 6;
   display: flex;
   justify-content: space-between;
   gap: 8px;
   pointer-events: none;
-}
-
-/* Beside each other, as the map buttons have the right-hand corner. */
-.app--sideways .phone__top {
-  right: calc(var(--fv-right) + var(--fv-touch) + 10px);
-  justify-content: flex-start;
 }
 
 .phone__pill,
@@ -2018,16 +2013,12 @@ button {
 
 .phone__tools {
   position: absolute;
-  top: calc(12px + var(--fv-touch) + 8px);
+  top: 12px;
   right: var(--fv-right);
   z-index: 4;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.app--sideways .phone__tools {
-  top: 12px;
 }
 
 .phone__tool {
@@ -2064,7 +2055,7 @@ button {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 12px 12px 6px;
+  padding: 2px 12px 4px;
   background: #101622;
   border: 1px solid var(--fv-border);
   border-radius: 16px;
@@ -2072,18 +2063,23 @@ button {
 }
 
 .app--sideways .phone__dock {
-  padding: 7px 16px 7px 12px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px 7px 12px;
 }
 
 /* The panel is the chrome; the pieces in it carry none of their own. */
 .app--phone .strip {
   flex-flow: column nowrap;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
 /* One row: the step first, then the days with the rest of the width. */
 .app--sideways .strip {
+  flex: 1 1 0;
+  min-width: 0;
   flex-direction: row;
   align-items: center;
   gap: 16px;
@@ -2104,7 +2100,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 48px;
+  height: var(--fv-touch);
   margin: 0 -7px;
 }
 
@@ -2146,22 +2142,22 @@ button {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  min-width: 194px;
+  min-width: 164px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .app--sideways .strip__step {
-  min-width: 166px;
+  min-width: 150px;
 }
 
 .strip__when {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 .app--sideways .strip__when {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .strip__zone {
@@ -2169,14 +2165,63 @@ button {
   color: var(--fv-muted);
 }
 
-/* The model, and under its name the run it is showing. */
+/* The card's heading: the model, and across from it the run it is showing. */
+.phone__source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--fv-touch);
+  margin-bottom: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--fv-border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.phone__source:disabled {
+  cursor: default;
+}
+
 .phone__model {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   min-width: 0;
+}
+
+.phone__modelname {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Held sideways a heading would cost height: it closes the row instead. */
+.app--sideways .phone__source {
+  order: 1;
+  flex: 0 0 auto;
+  height: 48px;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-bottom: 0;
+  border-left: 1px solid var(--fv-border);
+}
+
+.app--sideways .phone__model {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 160px;
   line-height: 1.1;
-  text-align: left;
+}
+
+.app--sideways .phone__modelname {
+  max-width: 100%;
 }
 
 .phone__run,
@@ -2192,26 +2237,26 @@ button {
   font-weight: 600;
 }
 
-/* The narrowest phones: the pills and the time give up their slack, so names
-   and times still read in full. */
+/* The narrowest phones: the pill, the heading and the time give up their
+   slack, so names still read in full. */
 @media (max-width: 370px) {
   .phone__pill {
     gap: 5px;
     padding: 0 9px;
     font-size: 13px;
   }
-
-  .app--upright .strip__step {
-    min-width: 168px;
-    gap: 6px;
-  }
-
-  .app--upright .strip__when {
-    font-size: 19px;
-  }
 }
 
 @media (max-width: 340px) {
+  .app--upright .phone__modelname {
+    font-size: 13px;
+  }
+
+  .app--upright .phone__source,
+  .app--upright .phone__model {
+    gap: 6px;
+  }
+
   .app--upright .strip__step {
     min-width: 146px;
     gap: 5px;

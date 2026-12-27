@@ -2,9 +2,10 @@
 /**
  * Everything over the map on a phone (`ui/layout.ts` says when it is one).
  *
- * What to look at is along the top — the layer, then the model with its run
- * under its name — with the settings and reset view below; when to look at is
- * one card along the bottom, the days and the step. The legend stands on the
+ * What to look at is along the top: the layer, with the settings and reset
+ * view in the other corner. When to look at is one card along the bottom: the
+ * model with its run as its heading, then the days and the step, all three
+ * being about the one forecast. The legend stands on the
  * map. One choice is open at a time (`ui/sheet.ts`). The layers are few and
  * drop from their own button, closing on a pick; the models, with their runs,
  * and the settings are longer, so they open in a sheet and stay open, as
@@ -106,22 +107,6 @@ onBeforeUnmount(() => {
         </div>
       </Transition>
     </div>
-    <button
-      type="button"
-      class="phone__pill"
-      :aria-expanded="sheet.open.value === 'model'"
-      aria-label="Choose model and run"
-      :disabled="!model"
-      @click="sheet.toggle('model')"
-    >
-      <span v-if="model" class="phone__model">
-        <span class="layers__name">{{ model.name }}</span>
-        <span v-if="viewer.stale.value" class="phone__stale" role="status">Out of date</span>
-        <span v-else-if="run" class="phone__run">Run {{ run.date }} {{ run.time }}</span>
-      </span>
-      <span v-else class="skel skel--line layers__skel"></span>
-      <ChevronDown class="layers__chevron" :size="16" aria-hidden="true" />
-    </button>
   </div>
 
   <div class="phone__tools" role="toolbar" aria-label="Map tools" aria-orientation="vertical">
@@ -156,6 +141,23 @@ onBeforeUnmount(() => {
   </div>
 
   <footer ref="dock" class="phone__dock">
+    <!-- What the days below are of: whose forecast, and from when. -->
+    <button
+      type="button"
+      class="phone__source"
+      :aria-expanded="inSheet === 'model'"
+      aria-label="Choose model and run"
+      :disabled="!model"
+      @click="sheet.toggle('model')"
+    >
+      <span v-if="model" class="phone__model">
+        <span class="phone__modelname">{{ model.name }}</span>
+        <span v-if="viewer.stale.value" class="phone__stale" role="status">Out of date</span>
+        <span v-else-if="run" class="phone__run">Run {{ run.date }} {{ run.time }}</span>
+      </span>
+      <span v-else class="phone__model"><span class="skel skel--line layers__skel"></span></span>
+      <ChevronDown class="layers__chevron" :size="16" aria-hidden="true" />
+    </button>
     <DayStrip :frame-ready="frameReady" />
   </footer>
 
