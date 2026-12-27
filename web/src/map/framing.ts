@@ -51,8 +51,8 @@ export interface Padding {
  * buttons need the right-hand side as well, there being no height to spare.
  */
 export function fitPadding({ layout, railOpen }: { layout: Layout; railOpen: boolean }): Padding {
-  if (layout === "upright") return { top: 68, right: 16, bottom: 160, left: 16 };
-  if (layout === "sideways") return { top: 64, right: 72, bottom: 120, left: 16 };
+  if (layout === "upright") return { top: 68, right: 16, bottom: 150, left: 16 };
+  if (layout === "sideways") return { top: 64, right: 72, bottom: 90, left: 16 };
   return { top: 40, right: 40, bottom: 140, left: railOpen ? 230 : 40 };
 }
 

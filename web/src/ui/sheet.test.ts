@@ -12,8 +12,8 @@ describe("useSheet", () => {
   });
 
   it("closes a sheet from the button that opened it", () => {
-    sheet.toggle("run");
-    sheet.toggle("run");
+    sheet.toggle("model");
+    sheet.toggle("model");
     expect(sheet.open.value).toBeNull();
   });
 

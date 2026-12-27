@@ -25,3 +25,9 @@ export function formatRun(iso: string, { full = false }: { full?: boolean } = {}
   const time = minutes === "00" && !full ? hours : `${hours}:${minutes}`;
   return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${time}Z`;
 }
+
+/** The same name in two lines, the hour first: on one day, that is what tells runs apart. `date` is the day without its weekday. */
+export function runParts(iso: string): { time: string; day: string; date: string } {
+  const words = formatRun(iso).split(" ");
+  return { time: words[3], day: words.slice(0, 3).join(" "), date: words.slice(1, 3).join(" ") };
+}

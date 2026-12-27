@@ -119,13 +119,16 @@ function colourAt(gradient: [number, Rgba][], position: number): Rgba {
   return low.map((channel, i) => Math.round(channel + share * (high[i] - channel))) as Rgba;
 }
 
-function gradientCss(gradient: [number, Rgba][]): string {
-  if (gradient.length === 0) return "linear-gradient(to right, #000, #fff)";
+/** Which way a bar runs from its lowest value. */
+export type Direction = "to right" | "to top";
+
+function gradientCss(gradient: [number, Rgba][], direction: Direction): string {
+  if (gradient.length === 0) return `linear-gradient(${direction}, #000, #fff)`;
   const stops = gradient.map(([at, colour]) => {
     const [red, green, blue, alpha] = rgba(colour);
     return `rgba(${red},${green},${blue},${alpha / 255}) ${(at * 100).toFixed(2)}%`;
   });
-  return `linear-gradient(to right, ${stops.join(", ")})`;
+  return `linear-gradient(${direction}, ${stops.join(", ")})`;
 }
 
 /** Every `every`-th of `count` indices and the last, in order. */
@@ -163,8 +166,25 @@ export function extent(at: number, size: number, width: number, align: LegendLab
   return [left, left + size];
 }
 
+/** The height of one label on a bar standing up, in pixels: `.plegend__tick`'s. */
+const STANDING_LABEL = 12;
+
+/**
+ * The labels to draw beside a bar standing `height` pixels tall. Each is
+ * centred on its value, the ends too: beside the bar there is nothing to hang
+ * inside. A stepped legend's thin as they do lying down.
+ */
+export function standing(legend: Legend, height: number): LegendLabel[] {
+  if (!legend.stepped) return legend.labels;
+  const extents = legend.labels.map(({ at }) => extent(at, STANDING_LABEL, height, "middle"));
+  return fitting(extents).map((at) => legend.labels[at]);
+}
+
 /** The legend to draw for core's layout, or null when there is none. */
-export function legendBar(legend: ServerLegend | null | undefined): Legend | null {
+export function legendBar(
+  legend: ServerLegend | null | undefined,
+  direction: Direction = "to right",
+): Legend | null {
   if (!legend) return null;
   const gradient = legend.gradient ?? [];
   const ticks = legend.ticks ?? [];
@@ -172,7 +192,7 @@ export function legendBar(legend: ServerLegend | null | undefined): Legend | nul
   const arrow = (colour: Rgba | undefined) => (colour ? css(composite(rgba(colour))) : null);
 
   return {
-    gradient: gradientCss(gradient),
+    gradient: gradientCss(gradient, direction),
     labels: labelled
       .filter((index) => index >= 0 && index < ticks.length)
       .map((index) => {

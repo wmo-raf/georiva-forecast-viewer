@@ -2026,45 +2026,28 @@ button {
   z-index: 4;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   box-sizing: border-box;
-  padding: 10px var(--fv-gutter) 12px;
-  background: rgba(16, 22, 34, 0.94);
+  padding: 14px 16px 10px;
+  background: #101622;
   border-top: 1px solid var(--fv-border);
 }
 
 .app--sideways .phone__dock {
-  padding: 6px var(--fv-gutter) 8px;
+  padding: 12px var(--fv-gutter);
 }
 
 /* The panel is the chrome; the pieces in it carry none of their own. */
-.app--phone .legend {
-  flex: 0 0 auto;
-  width: 100%;
-  height: 20px;
-  border: 0;
-  box-shadow: none;
-}
-
-/* No slot kept for a legend there is not: the map has the room instead. */
-.app--phone .legend--none {
-  display: none;
-}
-
-.app--sideways .legend {
-  flex: 1 1 200px;
-  width: auto;
-  min-width: 0;
-}
-
 .app--phone .strip {
   flex-flow: column nowrap;
-  gap: 6px;
+  gap: 8px;
   flex: 0 0 auto;
 }
 
+/* One row: the step first, then the days with the rest of the width. */
 .app--sideways .strip {
-  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
 }
 
 .app--phone .strip--empty {
@@ -2077,24 +2060,19 @@ button {
   backdrop-filter: none;
 }
 
+/* An arrow's box is wider than the arrow: pulled out to the gutter's edge. */
 .strip__times {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  height: 48px;
+  margin: 0 -11px;
 }
 
 .app--sideways .strip__times {
-  justify-content: flex-start;
-  gap: 14px;
-}
-
-/* The arrow's own box is wider than the arrow: pulled out to the gutter's edge. */
-.strip__stepper {
-  display: flex;
+  order: -1;
   flex: 0 0 auto;
-  align-items: center;
-  margin-left: -10px;
+  margin-right: 0;
 }
 
 .app--phone .strip__nudge {
@@ -2102,59 +2080,72 @@ button {
   height: var(--fv-touch);
 }
 
-/* Fixed, so the arrows never move under a finger stepping through the run. */
-.strip__step {
+.strip__moment {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: 104px;
-  line-height: 1.2;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
-.strip__when {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.strip__zone,
-.phone__eyebrow,
-.phone__stale {
-  font-size: 11px;
-  color: var(--fv-muted);
-}
-
-.phone__run {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
+/* Beside the time, and as quiet as the arrows until there is something to stop. */
+.strip__toggle {
+  display: grid;
+  place-items: center;
+  width: var(--fv-touch);
   height: var(--fv-touch);
-  box-sizing: border-box;
-  padding: 0 8px 0 10px;
+  padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
-  text-align: left;
-}
-
-button.phone__run {
+  background: transparent;
   cursor: pointer;
 }
 
-.phone__runtext {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-  white-space: nowrap;
+.strip__toggle--playing {
+  color: var(--fv-accent);
 }
 
-.phone__runname {
-  font-size: 13px;
-  font-weight: 600;
+/* The widest time there is, held, so play and the arrows never move under a
+   finger stepping through the run. */
+.strip__step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 194px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.app--sideways .strip__step {
+  min-width: 166px;
+}
+
+.strip__when {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.app--sideways .strip__when {
+  font-size: 18px;
+}
+
+.strip__zone {
+  font-size: 12px;
+  color: var(--fv-muted);
+}
+
+/* The model, and under its name the run it is showing. */
+.phone__model {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.1;
+  text-align: left;
+}
+
+.phone__run,
+.phone__stale {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fv-muted);
+  white-space: nowrap;
 }
 
 .phone__stale {
@@ -2162,50 +2153,39 @@ button.phone__run {
   font-weight: 600;
 }
 
-/* The very narrowest phones: the arrows' boxes and the pills give up their
-   slack and the run its chevron, so names and times still read in full. */
-@media (max-width: 350px) {
+/* The narrowest phones: the pills and the time give up their slack, so names
+   and times still read in full. */
+@media (max-width: 370px) {
   .phone__pill {
     gap: 5px;
     padding: 0 9px;
     font-size: 13px;
   }
 
-  .strip__stepper .strip__nudge {
-    width: 36px;
+  .app--upright .strip__step {
+    min-width: 168px;
+    gap: 6px;
   }
 
-  .phone__run .layers__chevron {
-    display: none;
-  }
-
-  .phone__runname {
-    font-size: 12px;
+  .app--upright .strip__when {
+    font-size: 19px;
   }
 }
 
 .app--phone .strip__timeline {
   flex: 0 0 auto;
-  gap: 10px;
 }
 
-.app--phone .strip__controls {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.app--phone .strip__play {
-  width: var(--fv-touch);
-  height: var(--fv-touch);
+.app--sideways .strip__timeline {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .app--phone .strip__days {
+  height: 48px;
   border: 0;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
+  background: transparent;
   box-shadow: none;
   backdrop-filter: none;
 }
@@ -2214,17 +2194,116 @@ button.phone__run {
   border-radius: 10px;
 }
 
+/* The name over the number, and the progress along the foot of them. */
 .app--phone .strip__day {
-  gap: 3px;
+  flex-direction: column-reverse;
+  gap: 4px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+}
+
+.app--phone .strip__day--current {
+  background: rgba(47, 182, 201, 0.2);
 }
 
 .app--phone .strip__daynum {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .app--phone .strip__weekday {
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The past and now, said more quietly than on a desktop: neither may cost a
+   day its number. Now is a tick standing on the progress. */
+.app--phone .strip__past {
+  background: rgba(16, 22, 34, 0.4);
+}
+
+.app--phone .strip__now {
+  top: auto;
+  height: 9px;
+}
+
+.app--phone .strip__progress::before,
+.app--phone .strip__fill {
+  top: auto;
+  bottom: 0;
+}
+
+/* ---- a phone's legend ---- */
+
+/* On the map, and never in the way of a finger moving it. */
+.plegend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 10px 14px 12px;
+  background: rgba(16, 22, 34, 0.93);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  font-size: 11px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plegend__unit {
+  color: var(--fv-muted);
+}
+
+.plegend__scale {
+  display: flex;
+  gap: 8px;
+}
+
+.plegend__bar {
+  position: relative;
+  width: 8px;
+}
+
+.plegend__ramp {
+  height: 100%;
+}
+
+/* Past the ends, so the values stay level with their colours. */
+.plegend__arrow {
+  position: absolute;
+  left: 0;
+  width: 8px;
+  height: 6px;
+}
+
+.plegend__arrow--over {
+  bottom: 100%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.plegend__arrow--under {
+  top: 100%;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.plegend__labels {
+  position: relative;
+}
+
+.plegend__room {
+  display: flex;
+  flex-direction: column;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.plegend__tick {
+  position: absolute;
+  left: 0;
+  transform: translateY(50%);
+  white-space: nowrap;
 }
 
 /* The map's credit and the notices, just above the panel; the notices leave
@@ -2244,6 +2323,13 @@ button.phone__run {
   align-items: flex-start;
   gap: 8px;
   pointer-events: none;
+}
+
+/* No height to stack them in: the notices stand beside the legend. */
+.app--sideways .phone__notices {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: flex-end;
 }
 
 .phone__notices .notice,
@@ -2271,7 +2357,8 @@ button.phone__run {
   z-index: 8;
   display: flex;
   flex-direction: column;
-  max-height: 52%;
+  /* The models and their runs in full, on all but the shortest phones. */
+  max-height: max(52%, 364px);
   box-sizing: border-box;
   background: var(--fv-panel-solid);
   border-top: 1px solid var(--fv-border);
@@ -2351,6 +2438,12 @@ button.phone__run {
   border-radius: 10px;
 }
 
+/* A finger leaves its hover behind on what it tapped: the choice shows over it. */
+.sheet .rail__item--selected:hover,
+.sheet .model__option--selected:hover {
+  background: rgba(47, 182, 201, 0.22);
+}
+
 .sheet .rail__label,
 .sheet .model__name {
   font-size: 15px;
@@ -2360,6 +2453,70 @@ button.phone__run {
 .sheet .rail__tag {
   display: block;
   font-size: 12px;
+}
+
+/* The runs, a row to swipe through, out to the sheet's own edges. */
+.runs {
+  margin: 8px 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--fv-border);
+}
+
+.runs__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fv-muted);
+}
+
+.runs__row {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  height: 52px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.runs__row::-webkit-scrollbar {
+  display: none;
+}
+
+.runs__chip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.runs__chip--selected {
+  background: rgba(47, 182, 201, 0.3);
+}
+
+.runs__time {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.runs__day {
+  font-size: 12px;
+  color: var(--fv-muted);
 }
 
 /* The settings, at a finger's size. */
