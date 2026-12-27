@@ -5,7 +5,7 @@
  *
  * - **desktop** — the rail, the corner column and the bottom bar.
  * - **upright** — a phone held upright, or any page as narrow: the choices
- *   along the top, everything about time in one panel along the bottom.
+ *   along the top, everything about time in one card along the bottom.
  * - **sideways** — a phone held sideways: the same, with the time and the
  *   days in one row and sheets at the right. Touch only, so a short desktop window
  *   keeps the desktop layout.

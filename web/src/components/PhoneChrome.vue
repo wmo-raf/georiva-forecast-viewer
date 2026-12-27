@@ -4,7 +4,7 @@
  *
  * What to look at is along the top — the layer, then the model with its run
  * under its name — with the settings and reset view below; when to look at is
- * one panel along the bottom, the days and the step. The legend stands on the
+ * one card along the bottom, the days and the step. The legend stands on the
  * map. The choices open in a sheet, one at a time (`ui/sheet.ts`): picking a
  * layer closes it; the models, with their runs, and the settings stay open,
  * as people try several.

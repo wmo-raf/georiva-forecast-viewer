@@ -1926,18 +1926,26 @@ button {
   --fv-touch: 44px;
   --fv-bar-h: var(--fv-touch);
   --fv-gutter: 12px;
+  /* The page reaches the glass's own edges (`viewport-fit=cover`), so what
+     stands on the map keeps clear of a notch and of the swipe bar. */
+  --fv-left: max(var(--fv-gutter), env(safe-area-inset-left, 0px));
+  --fv-right: max(var(--fv-gutter), env(safe-area-inset-right, 0px));
+  --fv-foot: max(12px, env(safe-area-inset-bottom, 0px));
+  /* Where the time panel ends, from the foot of the page. */
+  --fv-dock-top: calc(var(--fv-foot) + var(--fv-dock-h, 0px));
 }
 
 .app--sideways {
   --fv-gutter: 16px;
+  --fv-foot: max(10px, env(safe-area-inset-bottom, 0px));
 }
 
 /* What to look at, along the top. */
 .phone__top {
   position: absolute;
   top: 12px;
-  left: var(--fv-gutter);
-  right: var(--fv-gutter);
+  left: var(--fv-left);
+  right: var(--fv-right);
   z-index: 4;
   display: flex;
   justify-content: space-between;
@@ -1947,7 +1955,7 @@ button {
 
 /* Beside each other, as the map buttons have the right-hand corner. */
 .app--sideways .phone__top {
-  right: calc(var(--fv-gutter) + var(--fv-touch) + 10px);
+  right: calc(var(--fv-right) + var(--fv-touch) + 10px);
   justify-content: flex-start;
 }
 
@@ -1982,7 +1990,7 @@ button {
 .phone__tools {
   position: absolute;
   top: calc(12px + var(--fv-touch) + 8px);
-  right: var(--fv-gutter);
+  right: var(--fv-right);
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -2017,23 +2025,25 @@ button {
   outline-offset: -2px;
 }
 
-/* When to look at: one panel, edge to edge. */
+/* When to look at: one card on the map, as the buttons and the legend are. */
 .phone__dock {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: var(--fv-left);
+  right: var(--fv-right);
+  bottom: var(--fv-foot);
   z-index: 4;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 14px 16px 10px;
+  padding: 12px 12px 6px;
   background: #101622;
-  border-top: 1px solid var(--fv-border);
+  border: 1px solid var(--fv-border);
+  border-radius: 16px;
+  box-shadow: var(--fv-shadow);
 }
 
 .app--sideways .phone__dock {
-  padding: 12px var(--fv-gutter);
+  padding: 7px 16px 7px 12px;
 }
 
 /* The panel is the chrome; the pieces in it carry none of their own. */
@@ -2066,7 +2076,7 @@ button {
   align-items: center;
   justify-content: space-between;
   height: 48px;
-  margin: 0 -11px;
+  margin: 0 -7px;
 }
 
 .app--sideways .strip__times {
@@ -2169,6 +2179,17 @@ button {
 
   .app--upright .strip__when {
     font-size: 19px;
+  }
+}
+
+@media (max-width: 340px) {
+  .app--upright .strip__step {
+    min-width: 146px;
+    gap: 5px;
+  }
+
+  .app--upright .strip__when {
+    font-size: 16px;
   }
 }
 
@@ -2309,14 +2330,15 @@ button {
 /* The map's credit and the notices, just above the panel; the notices leave
    the credit's button its corner. */
 .app--phone .maplibregl-ctrl-bottom-right {
-  bottom: var(--fv-dock-h, 0);
+  bottom: var(--fv-dock-top);
+  right: env(safe-area-inset-right, 0px);
 }
 
 .phone__notices {
   position: absolute;
-  left: var(--fv-gutter);
+  left: var(--fv-left);
   right: 52px;
-  bottom: calc(var(--fv-dock-h, 0px) + 10px);
+  bottom: calc(var(--fv-dock-top) + 10px);
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -2376,8 +2398,9 @@ button {
 .app--sideways .sheet {
   top: 0;
   left: auto;
-  width: 320px;
+  width: calc(320px + env(safe-area-inset-right, 0px));
   max-height: none;
+  padding-right: env(safe-area-inset-right, 0px);
   border-top: 0;
   border-left: 1px solid var(--fv-border);
   border-radius: 0;
@@ -2427,7 +2450,7 @@ button {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 8px 14px;
+  padding: 0 8px max(14px, env(safe-area-inset-bottom, 0px));
 }
 
 .sheet .rail__item,
@@ -2629,6 +2652,7 @@ button {
 /* The name and the way out stay put while the chart scrolls under them. */
 .app--phone .meteo {
   padding-top: 0;
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
 }
 
 .app--phone .meteo__head {
@@ -2657,5 +2681,7 @@ button {
 .app--sideways .meteo {
   top: 0;
   max-height: none;
+  padding-left: var(--fv-left);
+  padding-right: var(--fv-right);
   border-top: 0;
 }

@@ -121,8 +121,9 @@ no media query for it anywhere else.
 
 - `PhoneChrome.vue` is everything over the map: the layer, and the model
   with its run, along the top with settings and reset view under them; the
-  legend standing on the map (`PhoneLegend.vue`); and one panel along the
-  bottom with the days, the step and play.
+  legend standing on the map (`PhoneLegend.vue`); and one card along the
+  bottom with the days, the step and play. All of it keeps clear of a notch and
+  of the swipe bar.
 - The choices open in one sheet at a time (`PhoneSheet.vue`, `ui/sheet.ts`),
   from the bottom, or at the right held sideways. A tap on the map closes it.
   The model's sheet holds its runs as well (`RunChips.vue`).
