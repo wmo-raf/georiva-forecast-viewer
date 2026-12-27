@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Framer, extentOf, fitPadding, inside, type Extent } from "./framing";
+import { Framer, extentOf, fitPadding, inside, panIntoView, type Extent } from "./framing";
 
 const KENYA: Extent = [33.9, -4.7, 41.9, 5.1];
 const WORLD: Extent = [-180, -90, 180, 90];
@@ -41,12 +41,35 @@ describe("reading a bounding box", () => {
 
 describe("the room the chrome leaves", () => {
   it("keeps the area clear of the bottom bar, and of the rail while it is open", () => {
-    expect(fitPadding({ narrow: false, railOpen: true })).toEqual({ top: 40, right: 40, bottom: 140, left: 230 });
-    expect(fitPadding({ narrow: false, railOpen: false }).left).toBe(40);
+    expect(fitPadding({ layout: "desktop", railOpen: true })).toEqual({ top: 40, right: 40, bottom: 140, left: 230 });
+    expect(fitPadding({ layout: "desktop", railOpen: false }).left).toBe(40);
   });
 
-  it("on a narrow screen, keeps it clear of the taller bottom stack and little else", () => {
-    expect(fitPadding({ narrow: true, railOpen: true })).toEqual({ top: 60, right: 16, bottom: 230, left: 16 });
+  it("on a phone held upright, keeps it between the choices and the time panel", () => {
+    expect(fitPadding({ layout: "upright", railOpen: false })).toEqual({ top: 68, right: 16, bottom: 165, left: 16 });
+  });
+
+  it("on a phone held sideways, leaves a small phone's map room to fit anything in", () => {
+    const { top, bottom } = fitPadding({ layout: "sideways", railOpen: false });
+    expect(320 - top - bottom).toBeGreaterThan(100);
+  });
+});
+
+describe("bringing a phone's popup into view", () => {
+  const room = { left: 12, top: 64, right: 360, bottom: 500 };
+  const box = (left: number, top: number) => ({ left, top, right: left + 200, bottom: top + 180 });
+
+  it("leaves the map alone when it is in view already", () => {
+    expect(panIntoView(box(50, 100), room)).toEqual([0, 0]);
+  });
+
+  it("pans the least that clears each edge", () => {
+    expect(panIntoView(box(2, 20), room)).toEqual([-10, -44]);
+    expect(panIntoView(box(200, 400), room)).toEqual([40, 80]);
+  });
+
+  it("keeps the top of one taller than the room, where its name and way out are", () => {
+    expect(panIntoView({ left: 20, top: 90, right: 220, bottom: 700 }, room)).toEqual([0, 26]);
   });
 });
 

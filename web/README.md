@@ -110,6 +110,29 @@ of what this bundle fetches from outside GeoRiva, and a test in
 - Raster (`MapView.vue`, `map/colourTable.ts`): each code coloured from EDR's
   `colour_table`, the table Titiler colours tiles with, under an identity
   unscale; values under place names decoded through EDR's `encoding` curve.
+
+### On a phone
+
+`ui/layout.ts` alone says which layout a page is in: **desktop**, **upright**
+(720px wide or less) or **sideways** (a touch screen in landscape, 500px tall
+or less, so a short desktop window is not one). `App.vue` puts it on the page
+as a class, and the phone's half of `style.css` hangs off that class; there is
+no media query for it anywhere else.
+
+- `PhoneChrome.vue` is everything over the map: the layer along the
+  top, with settings and reset view in the other corner; the legend standing on the map (`PhoneLegend.vue`); and one card along the
+  bottom in two rows: play, the step and the model with its run, then the days
+  between the two step buttons. All of it keeps clear of a notch and
+  of the swipe bar.
+- One choice is open at a time (`ui/sheet.ts`), and a tap on the map closes it.
+  The layers drop from their own button; the models and the settings, being
+  longer, open in a sheet (`PhoneSheet.vue`) from the bottom, or at the right
+  held sideways. The model's sheet holds its runs as well (`RunChips.vue`).
+- The lists are the desktop's own: `LayerList.vue`, `ModelList.vue` and
+  `SettingsSections.vue` are each used by both.
+- Zoom buttons and full screen are left out on purpose: a phone is pinched, and
+  Safari on iPhone has no full screen to offer.
+
 There is no hover readout. One was built and taken out again; what it was
 built on is still here, and the next section says why.
 

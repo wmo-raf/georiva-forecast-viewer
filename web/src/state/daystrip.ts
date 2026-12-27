@@ -54,9 +54,15 @@ export function cellOf(cells: DayCell[], step: number): DayCell | undefined {
  * itself is written `UTC`.
  */
 export function stepLabel(iso: string, zone = "UTC"): string {
+  const { when, zone: suffix } = stepParts(iso, zone);
+  return `${when} ${suffix}`;
+}
+
+/** The same name in its two parts, for a phone, which stacks the zone under the time. */
+export function stepParts(iso: string, zone = "UTC"): { when: string; zone: string } {
   const clock = wallClock(iso, zone);
   const suffix = zone === "UTC" ? "UTC" : formatOffset(clock.offset);
-  return `${WEEKDAYS[clock.weekday]} ${clock.day} · ${pad(clock.hours)}:${pad(clock.minutes)} ${suffix}`;
+  return { when: `${WEEKDAYS[clock.weekday]} ${clock.day} · ${pad(clock.hours)}:${pad(clock.minutes)}`, zone: suffix };
 }
 
 /** Where in its day a step falls, 0 at midnight to just under 1 at the end of the day. */

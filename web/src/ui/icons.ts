@@ -25,8 +25,10 @@ import {
   Umbrella,
   Waves,
   Wind,
+  CloudSun,
   type LucideIcon,
 } from "lucide-vue-next";
+import { isWeather } from "../state/weather";
 
 export const FALLBACK_ICON: LucideIcon = Circle;
 
@@ -48,6 +50,11 @@ const GLYPHS: Record<string, LucideIcon> = {
   flame: Flame,
   umbrella: Umbrella,
 };
+
+/** A layer's icon: Weather's is fixed, a quantity's is the operator's choice. */
+export function layerIcon(quantity: { slug: string; icon: string }): LucideIcon {
+  return isWeather(quantity.slug) ? CloudSun : iconFor(quantity.icon);
+}
 
 export function iconFor(name: string): LucideIcon {
   return GLYPHS[name] ?? FALLBACK_ICON;

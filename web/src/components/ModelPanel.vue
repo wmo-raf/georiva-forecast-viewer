@@ -1,22 +1,16 @@
 <script setup lang="ts">
 /**
- * "Select model", bottom right: every model, in the operator's order. One that
- * cannot draw the quantity on the map opens on its own first (`selectSource`).
+ * "Select model", bottom right on a desktop: the models (`ModelList.vue`) under
+ * a toggle. A phone has the same list in a sheet (`PhoneChrome.vue`).
  * The run lives in the bar, beside the timeline it governs — see `RunPicker`.
  */
 import { ChevronUp } from "lucide-vue-next";
-import { computed, ref } from "vue";
-import { models } from "../state/selection";
+import { ref } from "vue";
 import { useViewer } from "../state/store";
+import ModelList from "./ModelList.vue";
 
 const viewer = useViewer();
 const open = ref(false);
-
-const sources = computed(() => (viewer.scalarView.value ? models(viewer.scalarView.value) : []));
-function pick(slug: string) {
-  viewer.pickSource(slug);
-  open.value = false;
-}
 </script>
 
 <template>
@@ -40,17 +34,7 @@ function pick(slug: string) {
     </button>
     <div v-if="open" id="model-panel" class="model__panel">
       <div class="model__heading">Model</div>
-      <button
-        v-for="s in sources"
-        :key="s.slug"
-        type="button"
-        class="model__option"
-        :class="{ 'model__option--selected': s.slug === viewer.state.selection?.source }"
-        @click="pick(s.slug)"
-      >
-        <span class="model__name">{{ s.name }}</span>
-        <span v-if="s.descriptor" class="model__descriptor">{{ s.descriptor }}</span>
-      </button>
+      <ModelList @picked="open = false" />
     </div>
   </div>
 </template>

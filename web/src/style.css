@@ -204,14 +204,6 @@ button {
   gap: 10px;
 }
 
-/* On a narrow viewport the corner column stands over the bar and the step's
-   label hangs below the strip: the notice sits just over the column. */
-@media (max-width: 720px) {
-  .link-notice {
-    bottom: calc(100% + 10px);
-  }
-}
-
 .link-notice__close {
   flex: none;
   display: inline-flex;
@@ -510,6 +502,13 @@ button {
 .model__name {
   font-weight: 700;
   font-size: 14px;
+}
+
+/* The name and, on a phone, what it opens on: a column no taller than its lines. */
+.model__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .model__descriptor {
@@ -1589,42 +1588,6 @@ button {
   border-top-color: #000;
 }
 
-@media (max-width: 720px) {
-  :root {
-    /* The credit, and then the handle, which hangs below the days here. */
-    --fv-bar-bottom: calc(var(--fv-attrib-h) + 10px + 34px);
-  }
-  .rail {
-    max-height: 40vh;
-  }
-  /* Too narrow for the days and the corner column in a row, so the column
-     goes on top. */
-  .bottom {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-  }
-  .bottom > .strip {
-    align-self: stretch;
-  }
-  .corner {
-    order: -1;
-  }
-  /* The legend is now directly above the days, where the handle used to
-     stand, so the handle hangs below them instead — the bar keeps 96px of
-     clearance under it, which is more than it needs. */
-  .strip__label {
-    top: calc(100% + 10px);
-    bottom: auto;
-  }
-  .strip__label::after {
-    top: auto;
-    bottom: 100%;
-    border-top-color: transparent;
-    border-bottom-color: #000;
-  }
-}
-
 /* ---- point forecast: popup and meteogram ---- */
 
 /* MapLibre's popup frame, in the panels' colours. Its tip is a border
@@ -1824,6 +1787,7 @@ button {
   --meteogram-tooltip-bg: #1d2738;
   --meteogram-tooltip-text: var(--fv-fg);
   --meteogram-night-color: rgba(0, 0, 0, 0.32);
+  --meteogram-bg: var(--fv-panel-solid);
 }
 
 .meteo__head {
@@ -1895,12 +1859,6 @@ button {
   color: inherit;
 }
 
-@media (max-width: 720px) {
-  .meteo__from {
-    display: none;
-  }
-}
-
 /* The pin: a dot on the point, and two rings spreading out of its centre
    half a beat apart. Clicks pass through to the map underneath. */
 .pulse-pin {
@@ -1955,4 +1913,837 @@ button {
   .pulse-pin__ring--late {
     display: none;
   }
+}
+
+/* ---- a phone ---- */
+
+/* `App.vue` puts these classes on the page from `ui/layout.ts`, which alone
+   decides when a page is a phone and which way it is held. Nothing above this
+   line knows of them, and nothing below it reaches a desktop. */
+
+.app--phone {
+  /* A finger's target: every control's height, and the days' with it. */
+  --fv-touch: 44px;
+  --fv-bar-h: var(--fv-touch);
+  --fv-gutter: 12px;
+  /* The page reaches the glass's own edges (`viewport-fit=cover`), so what
+     stands on the map keeps clear of a notch and of the swipe bar. */
+  --fv-left: max(var(--fv-gutter), env(safe-area-inset-left, 0px));
+  --fv-right: max(var(--fv-gutter), env(safe-area-inset-right, 0px));
+  --fv-foot: max(12px, env(safe-area-inset-bottom, 0px));
+  /* Where the time panel ends, from the foot of the page. */
+  --fv-dock-top: calc(var(--fv-foot) + var(--fv-dock-h, 0px));
+}
+
+.app--sideways {
+  --fv-gutter: 16px;
+  --fv-foot: max(10px, env(safe-area-inset-bottom, 0px));
+}
+
+/* What to look at, along the top. */
+.phone__top {
+  position: absolute;
+  top: 12px;
+  left: var(--fv-left);
+  /* The map buttons have the other corner. */
+  right: calc(var(--fv-right) + var(--fv-touch) + 10px);
+  /* Over the notices and the legend, for the list of layers that drops from it. */
+  z-index: 6;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.phone__pill,
+.phone__tools {
+  background: var(--fv-panel);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  backdrop-filter: blur(10px);
+}
+
+.phone__pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* A long name gives way with an ellipsis, not the pill beside it. */
+  min-width: 0;
+  height: var(--fv-touch);
+  box-sizing: border-box;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.phone__pill:disabled {
+  cursor: default;
+}
+
+.phone__layer {
+  position: relative;
+  min-width: 0;
+}
+
+.phone__layer .phone__pill {
+  max-width: 100%;
+}
+
+/* Down to the time panel at most, and scrolling past that. */
+.phone__layers {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  max-height: calc(100dvh - var(--fv-touch) - 30px - var(--fv-dock-top));
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--fv-panel-solid);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  pointer-events: auto;
+}
+
+.phone__tools {
+  position: absolute;
+  top: 12px;
+  right: var(--fv-right);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.phone__tool {
+  display: grid;
+  place-items: center;
+  width: var(--fv-touch);
+  height: var(--fv-touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.phone__tool + .phone__tool {
+  border-top: 1px solid var(--fv-border);
+}
+
+.phone__tool:disabled {
+  opacity: 0.35;
+}
+
+.app--phone button:focus-visible {
+  outline: 2px solid var(--fv-accent);
+  outline-offset: -2px;
+}
+
+/* When to look at: one card on the map, as the buttons and the legend are.
+
+   Two rows. What the map shows: the step at the left, and at the right the
+   forecast it is from. Under them, the way through time: the days, between
+   the two step buttons. The day strip's own boxes give way
+   (`display: contents`) so its pieces and the model stand on one grid. */
+.phone__dock {
+  position: absolute;
+  left: var(--fv-left);
+  right: var(--fv-right);
+  bottom: var(--fv-foot);
+  z-index: 4;
+  display: grid;
+  grid-template-areas:
+    "moment moment source source"
+    "line line line line"
+    "prev days days next";
+  grid-template-columns: var(--fv-touch) auto minmax(0, 1fr) var(--fv-touch);
+  align-items: center;
+  row-gap: 4px;
+  box-sizing: border-box;
+  padding: 4px 0 6px;
+  background: #101622;
+  border: 1px solid var(--fv-border);
+  border-radius: 16px;
+  box-shadow: var(--fv-shadow);
+}
+
+/* A thin line between the two rows. */
+.app--upright .phone__dock::before {
+  content: "";
+  grid-area: line;
+  height: 1px;
+  margin: 0 16px;
+  background: var(--fv-border);
+}
+
+/* One row: the step between its buttons, the days, the model. */
+.app--sideways .phone__dock {
+  grid-template-areas: "prev moment next days source";
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  padding: 7px 14px 7px 5px;
+}
+
+/* The card is the chrome; the pieces in it carry none of their own. */
+.app--phone .strip,
+.strip__times {
+  display: contents;
+}
+
+/* In the days' place, and as tall, so the card keeps its height. */
+.app--phone .strip--empty {
+  display: flex;
+  grid-area: 3 / 1 / 4 / -1;
+  height: 46px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app--sideways .strip--empty {
+  grid-area: 1 / 1 / 2 / 5;
+}
+
+.app--phone .strip__nudge {
+  grid-area: prev;
+  width: var(--fv-touch);
+  height: var(--fv-touch);
+}
+
+.app--phone .strip__nudge:last-child {
+  grid-area: next;
+}
+
+.strip__moment {
+  grid-area: moment;
+  display: flex;
+  align-items: center;
+}
+
+/* Beside the time, and as quiet as the arrows until there is something to stop. */
+.strip__toggle {
+  display: grid;
+  place-items: center;
+  width: var(--fv-touch);
+  height: var(--fv-touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.strip__toggle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.strip__toggle--playing {
+  color: var(--fv-accent);
+}
+
+/* The widest time there is, held, so nothing beside it moves while the hand
+   steps through the run. */
+.strip__step {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 112px;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.app--sideways .strip__step {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 150px;
+}
+
+.strip__when {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.strip__zone {
+  font-size: 11px;
+  color: var(--fv-muted);
+}
+
+.app--sideways .strip__zone {
+  font-size: 12px;
+}
+
+/* Whose forecast it is, and under that the run. A long name gives way to the
+   time beside it, and is in full in the sheet this opens. */
+.phone__source {
+  grid-area: source;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  height: var(--fv-touch);
+  padding: 0 14px 0 12px;
+  border: 0;
+  background: transparent;
+  text-align: right;
+  cursor: pointer;
+}
+
+.phone__source:disabled {
+  cursor: default;
+}
+
+.phone__model {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.phone__modelname {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app--sideways .phone__source {
+  height: 48px;
+  margin-left: 12px;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--fv-border);
+  text-align: left;
+}
+
+.app--sideways .phone__model {
+  align-items: flex-start;
+  max-width: 160px;
+}
+
+.phone__run,
+.phone__stale {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fv-muted);
+  white-space: nowrap;
+}
+
+.phone__stale {
+  color: #f2b233;
+  font-weight: 600;
+}
+
+.app--phone .strip__timeline {
+  grid-area: days;
+  min-width: 0;
+}
+
+.app--sideways .strip__timeline {
+  margin-left: 12px;
+}
+
+.app--phone .strip__days {
+  height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app--phone .strip__scroller {
+  border-radius: 10px;
+}
+
+/* The name over the number, and the progress along the foot of them. */
+.app--phone .strip__day {
+  flex-direction: column-reverse;
+  gap: 3px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+}
+
+.app--phone .strip__day--current {
+  background: rgba(47, 182, 201, 0.2);
+}
+
+.app--phone .strip__daynum {
+  font-size: 15px;
+}
+
+.app--phone .strip__weekday {
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The past and now, said more quietly than on a desktop: neither may cost a
+   day its number. Now is a tick standing on the progress. */
+.app--phone .strip__past {
+  background: rgba(16, 22, 34, 0.4);
+}
+
+.app--phone .strip__now {
+  top: auto;
+  height: 9px;
+}
+
+.app--phone .strip__progress::before,
+.app--phone .strip__fill {
+  top: auto;
+  bottom: 0;
+}
+
+/* ---- a phone's legend ---- */
+
+/* On the map, and never in the way of a finger moving it. */
+.plegend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 10px 14px 12px;
+  background: rgba(16, 22, 34, 0.93);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  font-size: 11px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plegend__unit {
+  color: var(--fv-muted);
+}
+
+.plegend__scale {
+  display: flex;
+  gap: 8px;
+}
+
+.plegend__bar {
+  position: relative;
+  width: 8px;
+}
+
+.plegend__ramp {
+  height: 100%;
+}
+
+/* Past the ends, so the values stay level with their colours. */
+.plegend__arrow {
+  position: absolute;
+  left: 0;
+  width: 8px;
+  height: 6px;
+}
+
+.plegend__arrow--over {
+  bottom: 100%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.plegend__arrow--under {
+  top: 100%;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.plegend__labels {
+  position: relative;
+}
+
+.plegend__room {
+  display: flex;
+  flex-direction: column;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.plegend__tick {
+  position: absolute;
+  left: 0;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+
+/* The map's credit and the notices, just above the panel; the notices leave
+   the credit's button its corner. */
+.app--phone .maplibregl-ctrl-bottom-right {
+  bottom: var(--fv-dock-top);
+  right: env(safe-area-inset-right, 0px);
+}
+
+.phone__notices {
+  position: absolute;
+  left: var(--fv-left);
+  right: 52px;
+  bottom: calc(var(--fv-dock-top) + 10px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* Where there is not the height for both, the legend makes way for the layers. */
+@media (max-height: 600px) {
+  .phone__notices--under-list .plegend {
+    display: none;
+  }
+}
+
+/* No height to stack them in: the notices stand beside the legend. */
+.app--sideways .phone__notices {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+
+.phone__notices .notice,
+.phone__notices .link-notice {
+  position: static;
+  max-width: 520px;
+  transform: none;
+  pointer-events: auto;
+}
+
+.app--phone .link-notice__close {
+  width: var(--fv-touch);
+  height: var(--fv-touch);
+  margin: -12px -14px -12px 0;
+}
+
+/* ---- a phone's sheet ---- */
+
+/* Over the panel and the meteogram alike: it is what was just asked for. */
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  /* The models and their runs in full, on all but the shortest phones. */
+  max-height: max(52%, 364px);
+  box-sizing: border-box;
+  background: var(--fv-panel-solid);
+  border-top: 1px solid var(--fv-border);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.4);
+  font-size: 15px;
+  animation: fv-sheet 140ms ease-out;
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+/* From the bottom it would cover the whole of a map this short. */
+.app--sideways .sheet {
+  top: 0;
+  left: auto;
+  width: calc(320px + env(safe-area-inset-right, 0px));
+  max-height: none;
+  padding-right: env(safe-area-inset-right, 0px);
+  border-top: 0;
+  border-left: 1px solid var(--fv-border);
+  border-radius: 0;
+}
+
+/* A fade and no slide: on a phone busy drawing the map a slide can stall, and
+   a row that then moves from under the finger loses the tap. */
+@keyframes fv-sheet {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: none;
+  }
+}
+
+.sheet__head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 20px;
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.sheet__close {
+  display: grid;
+  place-items: center;
+  width: var(--fv-touch);
+  height: var(--fv-touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fv-muted);
+  cursor: pointer;
+}
+
+.sheet__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px max(14px, env(safe-area-inset-bottom, 0px));
+}
+
+.phone__layers .rail__item,
+.sheet .model__option {
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+/* A finger leaves its hover behind on what it tapped: the choice shows over it. */
+.phone__layers .rail__item--selected:hover,
+.sheet .model__option--selected:hover {
+  background: rgba(47, 182, 201, 0.22);
+}
+
+.phone__layers .rail__label,
+.sheet .model__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.phone__layers .rail__tag {
+  display: block;
+  font-size: 12px;
+}
+
+/* The runs, a row to swipe through, out to the sheet's own edges. */
+.runs {
+  margin: 8px 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--fv-border);
+}
+
+.runs__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fv-muted);
+}
+
+.runs__row {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  height: 52px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.runs__row::-webkit-scrollbar {
+  display: none;
+}
+
+.runs__chip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.runs__chip--selected {
+  background: rgba(47, 182, 201, 0.3);
+}
+
+.runs__time {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.runs__day {
+  font-size: 12px;
+  color: var(--fv-muted);
+}
+
+/* The settings, at a finger's size. */
+.sheet .settings__section {
+  margin: 0 12px;
+}
+
+.sheet .settings__section + .settings__section {
+  margin-top: 14px;
+}
+
+.sheet .settings__heading {
+  padding-bottom: 8px;
+  font-size: 11px;
+}
+
+.sheet .wind__segment {
+  height: 40px;
+  font-size: 14px;
+}
+
+.sheet .basemap__card {
+  min-height: 56px;
+}
+
+.sheet .basemap__label,
+.sheet .wind__label {
+  font-size: 14px;
+}
+
+.sheet .wind__ends {
+  font-size: 11px;
+}
+
+.sheet .dropup__switch-row {
+  min-height: var(--fv-touch);
+  padding: 0;
+}
+
+.sheet .switch {
+  width: 44px;
+  height: 26px;
+}
+
+.sheet .switch::before {
+  width: 20px;
+  height: 20px;
+  top: 3px;
+  left: 3px;
+}
+
+.sheet .switch:checked::before {
+  transform: translateX(18px);
+}
+
+.sheet .wind__slider {
+  height: 36px;
+}
+
+.sheet .wind__reset {
+  min-height: var(--fv-touch);
+  margin-top: 4px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+/* ---- a phone's point forecast ---- */
+
+.pointpop__open {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(47, 182, 201, 0.24);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pointpop__open:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.app--phone .pointpop-frame .maplibregl-popup-close-button {
+  width: 44px;
+  height: 44px;
+}
+
+.app--phone .pointpop__place {
+  padding-right: 34px;
+}
+
+/* Beside its pin, and short: held sideways there is no room over one or under
+   it. The step it is of is in the time panel. */
+.app--sideways .pointpop__when {
+  display: none;
+}
+
+.app--sideways .pointpop__open {
+  margin-top: 8px;
+}
+
+.app--sideways .pointpop-frame .maplibregl-popup-content {
+  padding: 8px 12px 10px;
+}
+
+/* The name and the way out stay put while the chart scrolls under them. */
+.app--phone .meteo {
+  padding-top: 0;
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+}
+
+.app--phone .meteo__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  background: var(--fv-panel-solid);
+}
+
+.app--upright .meteo {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.app--upright .meteo__from {
+  display: none;
+}
+
+.app--phone .meteo__close {
+  width: 44px;
+  height: 44px;
+}
+
+/* The whole screen: beside a chart this tall there is no map worth keeping. */
+.app--sideways .meteo {
+  top: 0;
+  max-height: none;
+  padding-left: var(--fv-left);
+  padding-right: var(--fv-right);
+  border-top: 0;
 }

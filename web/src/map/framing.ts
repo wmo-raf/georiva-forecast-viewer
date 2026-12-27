@@ -13,6 +13,8 @@
  * chosen where to look. `MapView.vue` performs the move; this decides it.
  */
 
+import type { Layout } from "../ui/layout";
+
 /** West, south, east, north, in degrees. */
 export type Extent = [number, number, number, number];
 
@@ -44,13 +46,35 @@ export interface Padding {
 
 /**
  * The room the chrome over the map leaves, in CSS pixels, so a framed area is
- * not fitted under the bottom bar or the rail. On a narrow screen the corner
- * column stacks above the day strip (`style.css`), so the bottom is taller and
- * the sides need only a gutter; the rail there is an overlay a user closes.
+ * not fitted under the bottom bar or the rail. A phone has its choices along
+ * the top and the time panel along the bottom; held sideways, its two map
+ * buttons need the right-hand side as well, there being no height to spare.
  */
-export function fitPadding({ narrow, railOpen }: { narrow: boolean; railOpen: boolean }): Padding {
-  if (narrow) return { top: 60, right: 16, bottom: 230, left: 16 };
+export function fitPadding({ layout, railOpen }: { layout: Layout; railOpen: boolean }): Padding {
+  if (layout === "upright") return { top: 68, right: 16, bottom: 165, left: 16 };
+  if (layout === "sideways") return { top: 64, right: 72, bottom: 90, left: 16 };
   return { top: 40, right: 40, bottom: 140, left: railOpen ? 230 : 40 };
+}
+
+/** A box on screen, in the map's pixels. */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * How far to pan the map, `[x, y]` as MapLibre's `panBy` takes it, so that a
+ * box standing on it — a phone's popup — lies inside `room`. The least that
+ * does; a box larger than the room keeps its top left corner in sight.
+ */
+export function panIntoView(box: Box, room: Box): [number, number] {
+  const along = (from: number, to: number, start: number, end: number) => {
+    if (from < start || to - from > end - start) return from - start;
+    return Math.max(0, to - end);
+  };
+  return [along(box.left, box.right, room.left, room.right), along(box.top, box.bottom, room.top, room.bottom)];
 }
 
 /** The closest a framing zooms in: a city-scale domain should not land at street level. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRun } from "./runs";
+import { formatRun, runParts } from "./runs";
 
 describe("naming a model run", () => {
   it("gives the weekday, the day, the month and the hour, in UTC", () => {
@@ -25,5 +25,12 @@ describe("naming a model run", () => {
     // The same instant, written +03:00. A run named in local time would name
     // a reference time the model never produced.
     expect(formatRun("2026-11-04T06:00:00+03:00")).toBe("Wed 4 Nov 03Z");
+  });
+});
+
+describe("a run's name in two lines", () => {
+  it("puts the hour apart from the day", () => {
+    expect(runParts("2026-11-04T03:00:00+00:00")).toEqual({ time: "03Z", day: "Wed 4 Nov", date: "4 Nov" });
+    expect(runParts("2026-12-31T00:30:00+00:00")).toEqual({ time: "00:30Z", day: "Thu 31 Dec", date: "31 Dec" });
   });
 });

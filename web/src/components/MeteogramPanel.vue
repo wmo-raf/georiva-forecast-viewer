@@ -16,14 +16,22 @@ import Meteogram from "../meteogram/Meteogram.vue";
 import { placeLabel, usePointForecast } from "../state/pointForecast";
 import { formatRun } from "../state/runs";
 import { useViewer } from "../state/store";
+import { useLayout } from "../ui/layout";
+
+/** Room for a day's name over it, on a phone, where a long forecast would lose them all. */
+const PHONE_DAY_WIDTH = 48;
 
 const emit = defineEmits<{ height: [px: number] }>();
 
 const viewer = useViewer();
+const { layout, phone } = useLayout();
 const point = usePointForecast();
 
 /** The map's own icons, so the chart and the towns draw one set. */
 const icons = (code: string) => iconUrl(code) ?? null;
+
+/** Held sideways a phone is little taller than the chart, so its rows close up to fit both halves. */
+const layoutOptions = computed(() => (layout.value === "sideways" ? { rowHeight: 16, gapHeight: 28 } : {}));
 
 const shown = computed(() => point.state.shown);
 const place = computed(() => (shown.value ? placeLabel(shown.value.pick) : ""));
@@ -78,6 +86,8 @@ onBeforeUnmount(() => {
       :time-zone="viewer.zone.value"
       locale="en-GB"
       :location-name="place"
+      :layout-options="layoutOptions"
+      :min-day-width="phone ? PHONE_DAY_WIDTH : 0"
     />
     <!-- eslint-disable-next-line vue/no-v-html -- our own constant, the map's credit for the same icons -->
     <p class="meteo__credit" v-html="WEATHER_SYMBOLS_CREDIT"></p>

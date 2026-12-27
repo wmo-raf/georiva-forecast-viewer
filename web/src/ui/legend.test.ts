@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rgba, ServerLegend } from "../api/types";
-import { extent, fitting, label, legendBar } from "./legend";
+import { extent, fitting, label, legendBar, standing } from "./legend";
 
 const BLUE: Rgba = [0, 0, 255, 255];
 const RED: Rgba = [255, 0, 0, 255];
@@ -159,5 +159,22 @@ describe("extent", () => {
     expect(extent(0, 20, 200, "start")).toEqual([0, 20]);
     expect(extent(50, 20, 200, "middle")).toEqual([90, 110]);
     expect(extent(100, 20, 200, "end")).toEqual([180, 200]);
+  });
+});
+
+describe("a legend standing up", () => {
+  it("runs from its lowest value at the bottom", () => {
+    expect(legendBar(STEPPED, "to top")?.gradient).toMatch(/^linear-gradient\(to top, rgba\(0,0,255,1\) 0\.00%/);
+  });
+
+  it("labels every boundary there is room for, and thins the rest keeping both ends", () => {
+    const bar = legendBar(STEPPED, "to top")!;
+    expect(standing(bar, 160).map((l) => l.text)).toEqual(["0", "0.5", "10", "200"]);
+    expect(standing(bar, 40).map((l) => l.text)).toEqual(["0", "200"]);
+  });
+
+  it("draws a continuous legend's labels as core picked them", () => {
+    const bar = legendBar({ ...STEPPED, stepped: false }, "to top")!;
+    expect(standing(bar, 20)).toHaveLength(4);
   });
 });

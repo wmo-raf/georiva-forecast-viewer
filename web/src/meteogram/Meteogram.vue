@@ -2,7 +2,8 @@
 /**
  * A point forecast as Yr draws one: temperature with its weather symbols and
  * precipitation bars above, wind speed, gusts and direction below. Width
- * follows the container down to `minWidth`, then the chart scrolls sideways.
+ * follows the container down to `minWidth`, or to `minDayWidth` for each day,
+ * then the chart scrolls sideways under its left-hand scales, which stay where they are.
  *
  * Icons come from the caller (`iconResolver`), never from here: the viewer has
  * one icon set, the map's, and this chart draws the same one.
@@ -11,9 +12,9 @@ import { computed, ref, useId } from "vue";
 import type { ForecastJSON, IconResolver } from "./types";
 import { nearestPointIndex, normalizeForecast } from "./normalize";
 import { LABELS } from "./labels";
-import { formatTooltipTime } from "./timeAxis";
+import { HOUR_MS, formatTooltipTime } from "./timeAxis";
 import { meteogramRows } from "./tooltipRows";
-import { useMeteogramLayout, type MeteogramLayoutOptions } from "./useMeteogramLayout";
+import { DEFAULT_METEOGRAM_OPTIONS, useMeteogramLayout, type MeteogramLayoutOptions } from "./useMeteogramLayout";
 import { useElementWidth } from "./useElementWidth";
 import { createHoverState } from "./hover";
 import { useChartPointer } from "./useChartPointer";
@@ -31,6 +32,8 @@ const props = withDefaults(
     width?: number;
     /** Below this container width the chart stops shrinking and scrolls. */
     minWidth?: number;
+    /** The same, for each day of the forecast: a long one scrolls rather than squeeze its days. */
+    minDayWidth?: number;
     /** IANA zone day boundaries, hour labels and the tooltip are read in. */
     timeZone?: string;
     /** BCP 47 locale for day, hour and number formatting. */
@@ -40,7 +43,7 @@ const props = withDefaults(
     /** Escape hatch for the pixel layout (heights, gutters, icon size...). */
     layoutOptions?: Partial<MeteogramLayoutOptions>;
   }>(),
-  { minWidth: 560, timeZone: "UTC", locale: "en" },
+  { minWidth: 560, minDayWidth: 0, timeZone: "UTC", locale: "en" },
 );
 
 const root = ref<HTMLElement | null>(null);
@@ -49,11 +52,23 @@ const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 const arrowId = `${uid}-arrow`;
 
 const measured = useElementWidth(root);
-const chartWidth = computed(() => Math.max(props.width ?? measured.value, props.minWidth));
+
+/** How far the chart is scrolled; past zero its own left-hand scales have gone, and the held copy stands in. */
+const scrolled = ref(0);
 
 const labels = LABELS;
 
 const points = computed(() => normalizeForecast(props.forecast, { hours: props.hours }));
+
+/** The narrowest the days may be drawn, with the scales either side of them. */
+const daysWidth = computed(() => {
+  const [first, last] = [points.value[0], points.value.at(-1)];
+  if (!first || !last || !props.minDayWidth) return 0;
+  const { axisGutter, axisGutterRight } = { ...DEFAULT_METEOGRAM_OPTIONS, ...props.layoutOptions };
+  return Math.ceil(((last.t - first.t) / (24 * HOUR_MS)) * props.minDayWidth + axisGutter + axisGutterRight);
+});
+
+const chartWidth = computed(() => Math.max(props.width ?? measured.value, props.minWidth, daysWidth.value));
 
 /** The forecast's own point, which sunrise and sunset are reckoned for: GeoJSON's [lon, lat]. */
 const location = computed(() => {
@@ -105,7 +120,7 @@ const ariaLabel = computed(() =>
   <div ref="root" class="meteogram">
     <div v-if="!layout" class="meteogram__empty">{{ labels.noForecast }}</div>
 
-    <div v-else class="meteogram__scroller">
+    <div v-else class="meteogram__scroller" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollLeft">
       <svg
         ref="svgRoot"
         class="meteogram__svg"
@@ -397,6 +412,25 @@ const ariaLabel = computed(() =>
       </svg>
     </div>
 
+    <svg
+      v-if="layout && scrolled > 0"
+      class="meteogram__held"
+      :width="layout.plotLeft"
+      :height="layout.totalHeight"
+      aria-hidden="true"
+    >
+      <text
+        v-for="tick in [...layout.tempAxisTicks, ...layout.windAxisTicks]"
+        :key="`${tick.y}`"
+        :x="layout.plotLeft - 8"
+        :y="tick.y + 4"
+        text-anchor="end"
+        class="meteogram__axis-label"
+      >
+        {{ tick.label }}
+      </text>
+    </svg>
+
     <MeteogramTooltip
       v-if="hoveredPoint"
       :title="tooltipTitle"
@@ -423,6 +457,16 @@ const ariaLabel = computed(() =>
 
 .meteogram__scroller {
   overflow-x: auto;
+}
+
+/* The left-hand scales, held over the chart as it scrolls under them. */
+.meteogram__held {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--meteogram-bg, #fff);
+  border-right: 1px solid var(--meteogram-divider-color, #d0d0d0);
+  pointer-events: none;
 }
 
 .meteogram__svg {
