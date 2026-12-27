@@ -18,10 +18,13 @@ import { formatRun } from "../state/runs";
 import { useViewer } from "../state/store";
 import { useLayout } from "../ui/layout";
 
+/** Room for a day's name over it, on a phone, where a long forecast would lose them all. */
+const PHONE_DAY_WIDTH = 48;
+
 const emit = defineEmits<{ height: [px: number] }>();
 
 const viewer = useViewer();
-const { layout } = useLayout();
+const { layout, phone } = useLayout();
 const point = usePointForecast();
 
 /** The map's own icons, so the chart and the towns draw one set. */
@@ -84,6 +87,7 @@ onBeforeUnmount(() => {
       locale="en-GB"
       :location-name="place"
       :layout-options="layoutOptions"
+      :min-day-width="phone ? PHONE_DAY_WIDTH : 0"
     />
     <!-- eslint-disable-next-line vue/no-v-html -- our own constant, the map's credit for the same icons -->
     <p class="meteo__credit" v-html="WEATHER_SYMBOLS_CREDIT"></p>

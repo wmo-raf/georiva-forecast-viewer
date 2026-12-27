@@ -70,6 +70,18 @@ describe("Meteogram", () => {
     expect(wrapper.find(".meteogram__held").exists()).toBe(false);
   });
 
+  it("widens a long forecast until every whole day has room for its name", () => {
+    const long = createMockForecast({ hourlyHours: 0, totalHours: 14 * 24 });
+    const names = () => wrapper!.findAll(".meteogram__day-label").length;
+
+    wrapper = mount(Meteogram, { props: { ...base, forecast: long, width: 390 } });
+    expect(names()).toBe(0);
+    wrapper.unmount();
+
+    wrapper = mount(Meteogram, { props: { ...base, forecast: long, width: 390, minDayWidth: 48 } });
+    expect(names()).toBeGreaterThanOrEqual(13);
+  });
+
   it("draws the icons the map draws", () => {
     wrapper = mount(Meteogram, { props: { ...base, width: 900 } });
     const images = wrapper.findAll("image.meteogram__symbol-icon");
