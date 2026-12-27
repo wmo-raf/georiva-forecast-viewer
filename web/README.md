@@ -124,9 +124,10 @@ no media query for it anywhere else.
   legend standing on the map (`PhoneLegend.vue`); and one card along the
   bottom with the days, the step and play. All of it keeps clear of a notch and
   of the swipe bar.
-- The choices open in one sheet at a time (`PhoneSheet.vue`, `ui/sheet.ts`),
-  from the bottom, or at the right held sideways. A tap on the map closes it.
-  The model's sheet holds its runs as well (`RunChips.vue`).
+- One choice is open at a time (`ui/sheet.ts`), and a tap on the map closes it.
+  The layers drop from their own button; the models and the settings, being
+  longer, open in a sheet (`PhoneSheet.vue`) from the bottom, or at the right
+  held sideways. The model's sheet holds its runs as well (`RunChips.vue`).
 - The lists are the desktop's own: `LayerList.vue`, `ModelList.vue` and
   `SettingsSections.vue` are each used by both.
 - Zoom buttons and full screen are left out on purpose: a phone is pinched, and

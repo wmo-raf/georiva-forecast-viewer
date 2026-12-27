@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The layers a user can show, as the desktop's rail and the phone's sheet both
+ * The layers a user can show, as the desktop's rail and the phone's button both
  * list them. The map draws the selected scalar quantity with wind and the
  * pressure overlay over it, so the list is scalar quantities only; wind and
  * pressure are the settings', which own their switches.

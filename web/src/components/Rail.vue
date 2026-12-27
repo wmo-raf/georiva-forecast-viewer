@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The left rail, on a desktop: the layers (`LayerList.vue`) under a pill. A
- * phone has the same list in a sheet (`PhoneChrome.vue`).
+ * phone has the same list, with rows a finger's height (`PhoneChrome.vue`).
  *
  * It collapses behind a pill that names the quantity on the map. The pill is
  * the only thing that opens or closes it: picking a quantity, Escape and the

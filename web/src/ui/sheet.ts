@@ -1,5 +1,5 @@
 /**
- * The one sheet a phone can have open: the layers, the models with
+ * The one choice a phone can have open: the layers, the models with
  * their runs, or the settings. One value rather than a flag each, so opening one is closing
  * the others. Shared, because the map closes it too: a tap on the map while a
  * sheet is open closes the sheet and does nothing else.

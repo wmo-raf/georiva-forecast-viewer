@@ -1946,7 +1946,8 @@ button {
   top: 12px;
   left: var(--fv-left);
   right: var(--fv-right);
-  z-index: 4;
+  /* Over the notices and the legend, for the list of layers that drops from it. */
+  z-index: 6;
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -1985,6 +1986,34 @@ button {
 
 .phone__pill:disabled {
   cursor: default;
+}
+
+.phone__layer {
+  position: relative;
+  min-width: 0;
+}
+
+.phone__layer .phone__pill {
+  max-width: 100%;
+}
+
+/* Down to the time panel at most, and scrolling past that. */
+.phone__layers {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  max-height: calc(100dvh - var(--fv-touch) - 30px - var(--fv-dock-top));
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--fv-panel-solid);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  pointer-events: auto;
 }
 
 .phone__tools {
@@ -2347,6 +2376,13 @@ button {
   pointer-events: none;
 }
 
+/* Where there is not the height for both, the legend makes way for the layers. */
+@media (max-height: 600px) {
+  .phone__notices--under-list .plegend {
+    display: none;
+  }
+}
+
 /* No height to stack them in: the notices stand beside the legend. */
 .app--sideways .phone__notices {
   flex-direction: row-reverse;
@@ -2453,7 +2489,7 @@ button {
   padding: 0 8px max(14px, env(safe-area-inset-bottom, 0px));
 }
 
-.sheet .rail__item,
+.phone__layers .rail__item,
 .sheet .model__option {
   align-items: center;
   min-height: 48px;
@@ -2462,18 +2498,18 @@ button {
 }
 
 /* A finger leaves its hover behind on what it tapped: the choice shows over it. */
-.sheet .rail__item--selected:hover,
+.phone__layers .rail__item--selected:hover,
 .sheet .model__option--selected:hover {
   background: rgba(47, 182, 201, 0.22);
 }
 
-.sheet .rail__label,
+.phone__layers .rail__label,
 .sheet .model__name {
   font-size: 15px;
   font-weight: 600;
 }
 
-.sheet .rail__tag {
+.phone__layers .rail__tag {
   display: block;
   font-size: 12px;
 }

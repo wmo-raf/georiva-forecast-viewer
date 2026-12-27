@@ -5,9 +5,10 @@
  * What to look at is along the top — the layer, then the model with its run
  * under its name — with the settings and reset view below; when to look at is
  * one card along the bottom, the days and the step. The legend stands on the
- * map. The choices open in a sheet, one at a time (`ui/sheet.ts`): picking a
- * layer closes it; the models, with their runs, and the settings stay open,
- * as people try several.
+ * map. One choice is open at a time (`ui/sheet.ts`). The layers are few and
+ * drop from their own button, closing on a pick; the models, with their runs,
+ * and the settings are longer, so they open in a sheet and stay open, as
+ * people try several.
  *
  * There is no zoom and no full screen: a phone is pinched, and Safari on
  * iPhone has no full screen to offer.
@@ -40,15 +41,25 @@ const zoom = useZoom();
 const { layout } = useLayout();
 const sheet = useSheet();
 
-const TITLES: Record<SheetName, string> = { layer: "Layer", model: "Model and run", settings: "Settings" };
+const TITLES: Record<Exclude<SheetName, "layer">, string> = { model: "Model and run", settings: "Settings" };
 
 const quantity = computed(
   () => viewer.scalarQuantities.value.find((q) => q.slug === viewer.state.selection?.quantity) ?? null,
 );
 const model = computed(() => viewer.source.value);
 const run = computed(() => (viewer.selectedRun.value ? runParts(viewer.selectedRun.value) : null));
+const layersOpen = computed(() => sheet.open.value === "layer");
+/** What is open as a sheet: everything but the layers, a list short enough to drop from its own button. */
+const inSheet = computed(() => (sheet.open.value === "layer" ? null : sheet.open.value));
 /** Held upright an open sheet covers the legend's foot, so the whole of it goes. */
-const legendShown = computed(() => layout.value === "sideways" || !sheet.open.value);
+const legendShown = computed(() => layout.value === "sideways" || !inSheet.value);
+
+const layerPill = ref<HTMLButtonElement | null>(null);
+
+/** The focus goes back to the button, the list it was in being gone. */
+function closeLayers() {
+  if (sheet.close()) layerPill.value?.focus({ preventScroll: true });
+}
 
 const dock = ref<HTMLElement | null>(null);
 let observer: ResizeObserver | null = null;
@@ -67,20 +78,34 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="phone__top">
-    <button
-      type="button"
-      class="phone__pill"
-      :aria-expanded="sheet.open.value === 'layer'"
-      aria-label="Choose layer"
-      @click="sheet.toggle('layer')"
-    >
-      <template v-if="quantity">
-        <component :is="layerIcon(quantity)" class="layers__icon" :size="18" :stroke-width="1.75" aria-hidden="true" />
-        <span class="layers__name">{{ quantity.name }}</span>
-      </template>
-      <span v-else class="skel skel--line layers__skel"></span>
-      <ChevronDown class="layers__chevron" :size="16" aria-hidden="true" />
-    </button>
+    <div class="phone__layer" @keydown.escape="closeLayers">
+      <button
+        ref="layerPill"
+        type="button"
+        class="phone__pill"
+        :aria-expanded="layersOpen"
+        aria-controls="phone-layers"
+        aria-label="Choose layer"
+        @click="sheet.toggle('layer')"
+      >
+        <template v-if="quantity">
+          <component :is="layerIcon(quantity)" class="layers__icon" :size="18" :stroke-width="1.75" aria-hidden="true" />
+          <span class="layers__name">{{ quantity.name }}</span>
+        </template>
+        <span v-else class="skel skel--line layers__skel"></span>
+        <ChevronDown
+          class="layers__chevron"
+          :class="{ 'layers__chevron--open': layersOpen }"
+          :size="16"
+          aria-hidden="true"
+        />
+      </button>
+      <Transition name="rail">
+        <div v-if="layersOpen" id="phone-layers" class="phone__layers">
+          <LayerList @picked="closeLayers" />
+        </div>
+      </Transition>
+    </div>
     <button
       type="button"
       class="phone__pill"
@@ -122,7 +147,7 @@ onBeforeUnmount(() => {
 
   <!-- One column, so a notice stands on the legend and never over it; beside it,
        held sideways. -->
-  <div class="phone__notices">
+  <div class="phone__notices" :class="{ 'phone__notices--under-list': layersOpen }">
     <div v-if="warnings.length" class="notice notice--error">
       <p v-for="message in warnings" :key="message">{{ message }}</p>
     </div>
@@ -134,9 +159,8 @@ onBeforeUnmount(() => {
     <DayStrip :frame-ready="frameReady" />
   </footer>
 
-  <PhoneSheet v-if="sheet.open.value" :key="sheet.open.value" :title="TITLES[sheet.open.value]" @close="sheet.close()">
-    <LayerList v-if="sheet.open.value === 'layer'" @picked="sheet.close()" />
-    <template v-else-if="sheet.open.value === 'model'">
+  <PhoneSheet v-if="inSheet" :key="inSheet" :title="TITLES[inSheet]" @close="sheet.close()">
+    <template v-if="inSheet === 'model'">
       <ModelList />
       <RunChips />
     </template>
