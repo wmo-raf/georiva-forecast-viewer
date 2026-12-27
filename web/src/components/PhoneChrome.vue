@@ -3,9 +3,9 @@
  * Everything over the map on a phone (`ui/layout.ts` says when it is one).
  *
  * What to look at is along the top: the layer, with the settings and reset
- * view in the other corner. When to look at is one card along the bottom: the
- * model with its run as its heading, then the days and the step, all three
- * being about the one forecast. The legend stands on the
+ * view in the other corner. When to look at is one card along the bottom, in
+ * two rows: the step and the model it is from, then the days between the two
+ * step buttons. The legend stands on the
  * map. One choice is open at a time (`ui/sheet.ts`). The layers are few and
  * drop from their own button, closing on a pick; the models, with their runs,
  * and the settings are longer, so they open in a sheet and stay open, as
@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
   </div>
 
   <footer ref="dock" class="phone__dock">
-    <!-- What the days below are of: whose forecast, and from when. -->
+    <!-- What the step beside it is of: whose forecast, and from when. -->
     <button
       type="button"
       class="phone__source"

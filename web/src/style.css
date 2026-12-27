@@ -2045,77 +2045,76 @@ button {
   outline-offset: -2px;
 }
 
-/* When to look at: one card on the map, as the buttons and the legend are. */
+/* When to look at: one card on the map, as the buttons and the legend are.
+
+   Two rows. What the map shows: the step at the left, and at the right the
+   forecast it is from. Under them, the way through time: the days, between
+   the two step buttons. The day strip's own boxes give way
+   (`display: contents`) so its pieces and the model stand on one grid. */
 .phone__dock {
   position: absolute;
   left: var(--fv-left);
   right: var(--fv-right);
   bottom: var(--fv-foot);
   z-index: 4;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-areas:
+    "moment moment source source"
+    "prev days days next";
+  grid-template-columns: var(--fv-touch) auto minmax(0, 1fr) var(--fv-touch);
+  align-items: center;
+  row-gap: 4px;
   box-sizing: border-box;
-  padding: 2px 12px 4px;
+  padding: 4px 0 6px;
   background: #101622;
   border: 1px solid var(--fv-border);
   border-radius: 16px;
   box-shadow: var(--fv-shadow);
 }
 
+/* One row: the step between its buttons, the days, the model. */
 .app--sideways .phone__dock {
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 14px 7px 12px;
+  grid-template-areas: "prev moment next days source";
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  padding: 7px 14px 7px 5px;
 }
 
-/* The panel is the chrome; the pieces in it carry none of their own. */
-.app--phone .strip {
-  flex-flow: column nowrap;
-  gap: 6px;
-  flex: 0 0 auto;
+/* The card is the chrome; the pieces in it carry none of their own. */
+.app--phone .strip,
+.strip__times {
+  display: contents;
 }
 
-/* One row: the step first, then the days with the rest of the width. */
-.app--sideways .strip {
-  flex: 1 1 0;
-  min-width: 0;
-  flex-direction: row;
-  align-items: center;
-  gap: 16px;
-}
-
+/* In the days' place, and as tall, so the card keeps its height. */
 .app--phone .strip--empty {
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0;
+  display: flex;
+  grid-area: 2 / 1 / 3 / -1;
+  height: 46px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 16px;
   border: 0;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
 }
 
-/* An arrow's box is wider than the arrow: pulled out to the gutter's edge. */
-.strip__times {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--fv-touch);
-  margin: 0 -7px;
-}
-
-.app--sideways .strip__times {
-  order: -1;
-  flex: 0 0 auto;
-  margin-right: 0;
+.app--sideways .strip--empty {
+  grid-area: 1 / 1 / 2 / 5;
 }
 
 .app--phone .strip__nudge {
+  grid-area: prev;
   width: var(--fv-touch);
   height: var(--fv-touch);
 }
 
+.app--phone .strip__nudge:last-child {
+  grid-area: next;
+}
+
 .strip__moment {
+  grid-area: moment;
   display: flex;
   align-items: center;
 }
@@ -2132,51 +2131,62 @@ button {
   cursor: pointer;
 }
 
+.strip__toggle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
 .strip__toggle--playing {
   color: var(--fv-accent);
 }
 
-/* The widest time there is, held, so play and the arrows never move under a
-   finger stepping through the run. */
+/* The widest time there is, held, so nothing beside it moves while the hand
+   steps through the run. */
 .strip__step {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 164px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 112px;
+  line-height: 1.1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .app--sideways .strip__step {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
   min-width: 150px;
 }
 
 .strip__when {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
 }
 
-.app--sideways .strip__when {
-  font-size: 16px;
-}
-
 .strip__zone {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--fv-muted);
 }
 
-/* The card's heading: the model, and across from it the run it is showing. */
+.app--sideways .strip__zone {
+  font-size: 12px;
+}
+
+/* Whose forecast it is, and under that the run. A long name gives way to the
+   time beside it, and is in full in the sheet this opens. */
 .phone__source {
+  grid-area: source;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  min-width: 0;
   height: var(--fv-touch);
-  margin-bottom: 8px;
-  padding: 0 4px;
+  padding: 0 14px 0 12px;
   border: 0;
-  border-bottom: 1px solid var(--fv-border);
   background: transparent;
-  text-align: left;
+  text-align: right;
   cursor: pointer;
 }
 
@@ -2186,14 +2196,15 @@ button {
 
 .phone__model {
   display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   min-width: 0;
+  line-height: 1.1;
 }
 
 .phone__modelname {
+  max-width: 100%;
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
@@ -2201,27 +2212,17 @@ button {
   white-space: nowrap;
 }
 
-/* Held sideways a heading would cost height: it closes the row instead. */
 .app--sideways .phone__source {
-  order: 1;
-  flex: 0 0 auto;
   height: 48px;
-  margin: 0;
+  margin-left: 12px;
   padding: 0 0 0 14px;
-  border-bottom: 0;
   border-left: 1px solid var(--fv-border);
+  text-align: left;
 }
 
 .app--sideways .phone__model {
-  flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
   max-width: 160px;
-  line-height: 1.1;
-}
-
-.app--sideways .phone__modelname {
-  max-width: 100%;
 }
 
 .phone__run,
@@ -2237,47 +2238,17 @@ button {
   font-weight: 600;
 }
 
-/* The narrowest phones: the pill, the heading and the time give up their
-   slack, so names still read in full. */
-@media (max-width: 370px) {
-  .phone__pill {
-    gap: 5px;
-    padding: 0 9px;
-    font-size: 13px;
-  }
-}
-
-@media (max-width: 340px) {
-  .app--upright .phone__modelname {
-    font-size: 13px;
-  }
-
-  .app--upright .phone__source,
-  .app--upright .phone__model {
-    gap: 6px;
-  }
-
-  .app--upright .strip__step {
-    min-width: 146px;
-    gap: 5px;
-  }
-
-  .app--upright .strip__when {
-    font-size: 16px;
-  }
-}
-
 .app--phone .strip__timeline {
-  flex: 0 0 auto;
-}
-
-.app--sideways .strip__timeline {
-  flex: 1 1 0;
+  grid-area: days;
   min-width: 0;
 }
 
+.app--sideways .strip__timeline {
+  margin-left: 12px;
+}
+
 .app--phone .strip__days {
-  height: 48px;
+  height: 46px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -2292,7 +2263,7 @@ button {
 /* The name over the number, and the progress along the foot of them. */
 .app--phone .strip__day {
   flex-direction: column-reverse;
-  gap: 4px;
+  gap: 3px;
   padding: 0 0 4px;
   border: 0;
   border-radius: 10px 10px 0 0;

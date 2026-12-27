@@ -20,10 +20,10 @@
  * now itself (`state/now.ts`); both follow the clock. Past steps stay
  * reachable by the buttons and the hand, but playback loops from now.
  *
- * On a phone the days have the width, and under them (beside them, held
- * sideways) stands the exact step with play next to it, between the two step
- * buttons, so nothing floats over the map. The run is the model's, in its
- * sheet. The days are still the hand's way through the run, as on a desktop.
+ * On a phone the days stand between the two step buttons, and over them
+ * (beside them, held sideways) the exact step with play next to it, so nothing
+ * floats over the map. Its pieces are laid out on the phone's card, with the
+ * model (`.phone__dock`). The run is the model's, in its sheet. The days are still the hand's way through the run, as on a desktop.
  *
  * Before its runs land — on load, and on every model switch — it stands as a
  * skeleton at its final size, so the bar never changes shape underneath it.
@@ -411,7 +411,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <!-- A phone's: the step between its two buttons, and play beside it as an
+    <!-- A phone's: the step's two buttons, and the step with play beside it as an
          icon no louder than they are. The time itself is not a button. -->
     <div v-if="phone" class="strip__times">
       <button type="button" class="strip__nudge" aria-label="Previous step" :disabled="atFirst" @click="nudge(-1)">
@@ -472,7 +472,14 @@ onBeforeUnmount(() => {
       <button type="button" class="strip__nudge" disabled tabindex="-1">
         <ChevronLeft :size="22" aria-hidden="true" />
       </button>
-      <span class="skel skel--line run__skel" :class="{ 'skel--still': viewer.stalled.value }"></span>
+      <div class="strip__moment">
+        <button type="button" class="strip__toggle" disabled tabindex="-1">
+          <Play :size="20" fill="currentColor" aria-hidden="true" />
+        </button>
+        <div class="strip__step">
+          <span class="skel skel--line run__skel" :class="{ 'skel--still': viewer.stalled.value }"></span>
+        </div>
+      </div>
       <button type="button" class="strip__nudge" disabled tabindex="-1">
         <ChevronRight :size="22" aria-hidden="true" />
       </button>

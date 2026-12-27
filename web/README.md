@@ -121,8 +121,8 @@ no media query for it anywhere else.
 
 - `PhoneChrome.vue` is everything over the map: the layer along the
   top, with settings and reset view in the other corner; the legend standing on the map (`PhoneLegend.vue`); and one card along the
-  bottom with the model and its run as its heading, then the days, the step and
-  play. All of it keeps clear of a notch and
+  bottom in two rows: play, the step and the model with its run, then the days
+  between the two step buttons. All of it keeps clear of a notch and
   of the swipe bar.
 - One choice is open at a time (`ui/sheet.ts`), and a tap on the map closes it.
   The layers drop from their own button; the models and the settings, being

@@ -46,7 +46,7 @@ describe("the room the chrome leaves", () => {
   });
 
   it("on a phone held upright, keeps it between the choices and the time panel", () => {
-    expect(fitPadding({ layout: "upright", railOpen: false })).toEqual({ top: 68, right: 16, bottom: 206, left: 16 });
+    expect(fitPadding({ layout: "upright", railOpen: false })).toEqual({ top: 68, right: 16, bottom: 160, left: 16 });
   });
 
   it("on a phone held sideways, leaves a small phone's map room to fit anything in", () => {
