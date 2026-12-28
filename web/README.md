@@ -91,10 +91,18 @@ Areas (`state/areas.ts`) are drawn only over the quantity they were made from.
 One document covers one window, a day say, and is shown at every step after the
 window's start up to its end. The raster under them may be a total since the run
 began while they are of their window alone, so the period is always written with
-them: in the panel, and in the key by the legend once the panel is closed. The
-colour and name of each level are its product's, as core's listing gives them. On or off, the set chosen and
-the levels switched off are remembered. A run whose areas are not made yet is
-drawn without them, says so, and is asked again every minute.
+them: in the panel, and in the key (`AreasKey.vue`) once the panel is closed,
+under its button or, on a phone, above the time panel. The colour and name of
+each level are its product's, as core's listing gives them. A run whose areas
+are not made yet is drawn without them, says so, and is asked again every minute.
+
+On or off, the set chosen, the levels switched off and how full the fill is are
+remembered; the outlines are always whole. "Show … beneath" takes the layer
+itself off the map, with its legend and its values, until areas are off, another
+layer is picked or the page is loaded again.
+
+The layer's own opacity (`state/layerOpacity.ts`) is the fader at the foot of
+the layers: one level for every quantity, remembered, and never moved by areas.
 
 ## The basemap
 

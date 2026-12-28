@@ -19,9 +19,11 @@ export interface AreasSettings {
   chosen: Record<string, string>;
   /** The levels switched off in each set: every other is on, one added later included. */
   off: Record<string, number[]>;
+  /** How opaque the fill is, 0 to 1; at 0 the outlines stand alone. */
+  fill: number;
 }
 
-export const DEFAULT_AREAS: Readonly<AreasSettings> = Object.freeze({ on: false, chosen: {}, off: {} });
+export const DEFAULT_AREAS: Readonly<AreasSettings> = Object.freeze({ on: false, chosen: {}, off: {}, fill: 0.6 });
 
 export const STORAGE_KEY = "georiva-forecast-viewer:areas";
 
@@ -38,6 +40,7 @@ export function sanitizeAreas(raw: unknown): AreasSettings {
         .filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]))
         .map(([key, levels]) => [key, levels.filter((level): level is number => typeof level === "number")]),
     ),
+    fill: typeof value.fill === "number" && value.fill >= 0 && value.fill <= 1 ? value.fill : DEFAULT_AREAS.fill,
   };
 }
 
@@ -81,6 +84,9 @@ export function mayStillCome(shapes: RunShapes[], time: string | null): boolean 
 
 export interface AreaLevel {
   level: number;
+  /** `≥` or `≤`, and the unit, blank for a plain number: for a key that writes them once. */
+  sign: string;
+  unit: string;
   /** `≥ 10 mm`, or `Heavy rain (≥ 50 mm)` for one its product names. */
   label: string;
   /** The colour chosen on its product, as core's own maps draw it. */
@@ -111,6 +117,8 @@ export function levelsOf(shapes: RunShapes[], current: RunShapes | null, off: nu
   };
   return described.levels.map((entry) => ({
     level: entry.level,
+    sign,
+    unit,
     label: label(entry.level, entry.name),
     shade: entry.color,
     on: !off.includes(entry.level),

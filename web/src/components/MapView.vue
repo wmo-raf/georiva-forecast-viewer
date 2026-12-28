@@ -324,7 +324,7 @@ function layers() {
       imageInterpolation: ImageInterpolation.LINEAR,
       imageSmoothing: 0,
       palette: layerPalette(table),
-      opacity: 0.85,
+      opacity: viewer.layerDrawn.value ? viewer.state.layerOpacity : 0,
       pickable: false,
     }),
     ...isobars,
@@ -440,6 +440,13 @@ watch(
   { immediate: true },
 );
 watch(viewer.areaLevels, filterAreas);
+
+function fillAreas() {
+  if (map?.getLayer(AREAS_LAYER_IDS[0])) map.setPaintProperty(AREAS_LAYER_IDS[0], "fill-opacity", viewer.state.areas.fill);
+}
+
+watch(() => viewer.state.areas.fill, fillAreas);
+watch([viewer.layerDrawn, () => viewer.state.layerOpacity], repaint);
 watch(areasError, (message) => emit("areasError", message), { immediate: true });
 
 // Pressure is gated like wind: while it is switched on, playback waits for the
@@ -624,7 +631,8 @@ const VALUED_PLACES = ["match", ["get", "class"], VALUED_CLASSES, true, false] a
  */
 const scalarValueAt = computed(() => {
   const texture = raster.texture.value;
-  if (!texture || raster.shows.value?.of !== selectedScalar.value) return null;
+  // A layer taken off the map has no values on it either.
+  if (!viewer.layerDrawn.value || !texture || raster.shows.value?.of !== selectedScalar.value) return null;
   // Decoded through the curve of the description the texture landed with.
   const encoding = raster.shows.value?.parameter?.["x-georiva"].encoding;
   return (lon: number, lat: number) => readScalar(texture, lon, lat, encoding);
@@ -894,6 +902,7 @@ onMounted(() => {
     refreshPlaces();
     drawSymbols();
     filterAreas();
+    fillAreas();
     drawAreas();
   });
 });

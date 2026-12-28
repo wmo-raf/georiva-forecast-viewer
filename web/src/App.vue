@@ -20,6 +20,8 @@ const point = usePointForecast();
 const { layout, phone } = useLayout();
 /** The phone's time panel, so what the map and the notices put above it stands clear of it. */
 const dockHeight = ref(0);
+/** The areas' key above that panel, with its gap: the map's credit stands above both. */
+const keyHeight = ref(0);
 /** The meteogram panel's height while it is open, so the map can keep the pin above it. */
 const panelHeight = ref(0);
 
@@ -61,7 +63,7 @@ onMounted(viewer.load);
   <div
     class="app"
     :class="[`app--${layout}`, { 'app--phone': phone }]"
-    :style="phone ? { '--fv-dock-h': `${dockHeight}px` } : undefined"
+    :style="phone ? { '--fv-dock-h': `${dockHeight}px`, '--fv-key-h': `${keyHeight}px` } : undefined"
   >
     <MapView
       v-if="viewer.state.catalogue"
@@ -79,10 +81,11 @@ onMounted(viewer.load);
          holds its final size, as a skeleton until its data lands, so the page
          fills in place rather than shifting as answers arrive. -->
     <template v-else>
-      <PhoneChrome v-if="phone" :frame-ready="frameReady" :warnings="warnings" @height="dockHeight = $event" />
+      <PhoneChrome v-if="phone" :frame-ready="frameReady" :warnings="warnings" @height="dockHeight = $event" @key-height="keyHeight = $event" />
       <template v-else>
         <Rail />
         <OverlaysControl />
+        <AreasKey />
         <div v-if="warnings.length" class="notice notice--error">
           <p v-for="message in warnings" :key="message">{{ message }}</p>
         </div>
@@ -94,7 +97,6 @@ onMounted(viewer.load);
           <LinkNotice />
           <DayStrip :frame-ready="frameReady" />
           <div class="corner">
-            <AreasKey />
             <ModelPanel />
             <Toolbar />
             <Legend />

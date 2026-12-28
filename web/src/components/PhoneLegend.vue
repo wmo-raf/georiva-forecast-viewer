@@ -22,7 +22,7 @@ const labels = computed(() => (bar.value ? standing(bar.value, height.value) : [
 </script>
 
 <template>
-  <div v-if="bar && !viewer.weather.value" class="plegend" role="group" aria-label="Legend">
+  <div v-if="bar && !viewer.weather.value && viewer.layerDrawn.value" class="plegend" role="group" aria-label="Legend">
     <span v-if="unit" class="plegend__unit">{{ unit }}</span>
     <div class="plegend__scale" :style="{ height: `${height}px` }">
       <div class="plegend__bar">

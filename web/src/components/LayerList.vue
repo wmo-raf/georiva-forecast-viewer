@@ -12,13 +12,19 @@
  * the towns and nothing else (`state/weather.ts`). Always first, under the
  * operator's name for it, and set apart from the quantities by a rule — it is
  * a different kind of map, not another field.
+ *
+ * At the foot, how opaque the selected quantity is drawn. Not under its row,
+ * which would move the rows as another is picked; not in Weather, which has no
+ * raster to fade.
  */
 import { computed } from "vue";
+import { MIN_LAYER_OPACITY } from "../state/layerOpacity";
 import { tagFor } from "../state/selection";
 import { useViewer } from "../state/store";
 import { isWeather } from "../state/weather";
 import { layerIcon } from "../ui/icons";
 import { useLayout } from "../ui/layout";
+import OpacityFader from "./OpacityFader.vue";
 
 const emit = defineEmits<{ picked: [] }>();
 
@@ -69,4 +75,14 @@ function pick(slug: string) {
       <hr v-if="isWeather(q.slug) && viewer.scalarQuantities.value.length > 1" class="rail__separator" />
     </template>
   </div>
+  <template v-if="viewer.state.catalogue && viewer.quantity.value && !viewer.weather.value">
+    <hr class="rail__separator" />
+    <OpacityFader
+      class="rail__fader"
+      label="Opacity"
+      :min="MIN_LAYER_OPACITY"
+      :value="viewer.state.layerOpacity"
+      @change="viewer.setLayerOpacity"
+    />
+  </template>
 </template>

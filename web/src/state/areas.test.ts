@@ -61,9 +61,9 @@ describe("which document a step is drawn from", () => {
 describe("the levels listed", () => {
   it("say what each is, its shade, whether it is on and what it holds", () => {
     expect(levelsOf(RUN, RUN[0], [25])).toEqual([
-      { level: 10, label: "≥ 10 mm", shade: "#fde68a", on: true, count: "12 areas" },
-      { level: 25, label: "≥ 25 mm", shade: "#fbbf24", on: false, count: "1 area" },
-      { level: 50, label: "Heavy rain (≥ 50 mm)", shade: "#123456", on: true, count: "none" },
+      { level: 10, sign: "≥", unit: "mm", label: "≥ 10 mm", shade: "#fde68a", on: true, count: "12 areas" },
+      { level: 25, sign: "≥", unit: "mm", label: "≥ 25 mm", shade: "#fbbf24", on: false, count: "1 area" },
+      { level: 50, sign: "≥", unit: "mm", label: "Heavy rain (≥ 50 mm)", shade: "#123456", on: true, count: "none" },
     ]);
   });
 
@@ -110,9 +110,9 @@ it("writes a window on the clock valid times are shown on", () => {
 
 describe("what is remembered", () => {
   it("starts off, and comes back as it was saved", () => {
-    expect(loadAreasSettings(memoryStorage())).toEqual({ on: false, chosen: {}, off: {} });
+    expect(loadAreasSettings(memoryStorage())).toEqual({ on: false, chosen: {}, off: {}, fill: 0.6 });
     const storage = memoryStorage();
-    const settings = { on: true, chosen: { "ifs/rain": "models/wet/areas" }, off: { "models/wet/areas": [10] } };
+    const settings = { on: true, chosen: { "ifs/rain": "models/wet/areas" }, off: { "models/wet/areas": [10] }, fill: 0.2 };
     saveAreasSettings(settings, storage);
     expect(loadAreasSettings(storage)).toEqual(settings);
   });
@@ -122,6 +122,7 @@ describe("what is remembered", () => {
       on: false,
       chosen: { b: "x" },
       off: { a: [10] },
+      fill: 0.6,
     });
     expect(sanitizeAreas([])).toEqual(DEFAULT_AREAS);
     expect(loadAreasSettings(memoryStorage({ [STORAGE_KEY]: "{" }))).toEqual(DEFAULT_AREAS);
@@ -130,5 +131,13 @@ describe("what is remembered", () => {
   it("never shares the defaults' own maps between readings", () => {
     sanitizeAreas(null).chosen.a = "x";
     expect(sanitizeAreas(null).chosen).toEqual({});
+  });
+});
+
+describe("the fill", () => {
+  it("is what was remembered, or the default for anything out of range", () => {
+    expect(sanitizeAreas({ fill: 0 }).fill).toBe(0);
+    expect(sanitizeAreas({ on: true }).fill).toBe(DEFAULT_AREAS.fill);
+    expect(sanitizeAreas({ fill: 3 }).fill).toBe(DEFAULT_AREAS.fill);
   });
 });
