@@ -2,13 +2,13 @@
 /**
  * Everything over the map on a phone (`ui/layout.ts` says when it is one).
  *
- * What to look at is along the top: the layer, with the settings and reset
- * view in the other corner. When to look at is one card along the bottom, in
+ * What to look at is along the top: the layer, with the overlays, where the
+ * layer has any, the settings and reset view in the other corner. When to look at is one card along the bottom, in
  * two rows: the step and the model it is from, then the days between the two
  * step buttons. The legend stands on the
  * map. One choice is open at a time (`ui/sheet.ts`). The layers are few and
  * drop from their own button, closing on a pick; the models, with their runs,
- * and the settings are longer, so they open in a sheet and stay open, as
+ * the overlays and the settings are longer, so they open in a sheet and stay open, as
  * people try several.
  *
  * There is no zoom and no full screen: a phone is pinched, and Safari on
@@ -17,18 +17,20 @@
  * It reports the panel's height, which changes with the way the phone is held, so the map's
  * credit and the notices can stand just above it.
  */
-import { ChevronDown, Cog, House } from "lucide-vue-next";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { ChevronDown, Cog, House, Layers } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useZoom } from "../map/zoom";
 import { runParts } from "../state/runs";
 import { useViewer } from "../state/store";
 import { layerIcon } from "../ui/icons";
 import { useLayout } from "../ui/layout";
 import { useSheet, type SheetName } from "../ui/sheet";
+import AreasKey from "./AreasKey.vue";
 import DayStrip from "./DayStrip.vue";
 import LayerList from "./LayerList.vue";
 import LinkNotice from "./LinkNotice.vue";
 import ModelList from "./ModelList.vue";
+import OverlaySections from "./OverlaySections.vue";
 import PhoneLegend from "./PhoneLegend.vue";
 import PhoneSheet from "./PhoneSheet.vue";
 import RunChips from "./RunChips.vue";
@@ -42,7 +44,11 @@ const zoom = useZoom();
 const { layout } = useLayout();
 const sheet = useSheet();
 
-const TITLES: Record<Exclude<SheetName, "layer">, string> = { model: "Model and run", settings: "Settings" };
+const TITLES: Record<Exclude<SheetName, "layer">, string> = {
+  model: "Model and run",
+  overlays: "Overlays",
+  settings: "Settings",
+};
 
 const quantity = computed(
   () => viewer.scalarQuantities.value.find((q) => q.slug === viewer.state.selection?.quantity) ?? null,
@@ -54,6 +60,11 @@ const layersOpen = computed(() => sheet.open.value === "layer");
 const inSheet = computed(() => (sheet.open.value === "layer" ? null : sheet.open.value));
 /** Held upright an open sheet covers the legend's foot, so the whole of it goes. */
 const legendShown = computed(() => layout.value === "sideways" || !inSheet.value);
+
+// A layer with nothing to put over it takes the button away, and its sheet with it.
+watch(viewer.areasOverlay, (overlay) => {
+  if (!overlay && sheet.open.value === "overlays") sheet.close();
+});
 
 const layerPill = ref<HTMLButtonElement | null>(null);
 
@@ -111,6 +122,17 @@ onBeforeUnmount(() => {
 
   <div class="phone__tools" role="toolbar" aria-label="Map tools" aria-orientation="vertical">
     <button
+      v-if="viewer.areasOverlay.value"
+      type="button"
+      class="phone__tool"
+      :aria-label="viewer.overlaysOn.value ? `Overlays, ${viewer.overlaysOn.value} on` : 'Overlays'"
+      :aria-expanded="sheet.open.value === 'overlays'"
+      @click="sheet.toggle('overlays')"
+    >
+      <Layers :size="20" :stroke-width="1.75" aria-hidden="true" />
+      <span v-if="viewer.overlaysOn.value" class="overlays__badge" aria-hidden="true">{{ viewer.overlaysOn.value }}</span>
+    </button>
+    <button
       type="button"
       class="phone__tool"
       aria-label="Settings"
@@ -137,6 +159,7 @@ onBeforeUnmount(() => {
       <p v-for="message in warnings" :key="message">{{ message }}</p>
     </div>
     <LinkNotice />
+    <AreasKey v-if="legendShown" />
     <PhoneLegend v-if="legendShown" />
   </div>
 
@@ -166,6 +189,7 @@ onBeforeUnmount(() => {
       <ModelList />
       <RunChips />
     </template>
+    <OverlaySections v-else-if="inSheet === 'overlays'" />
     <SettingsSections v-else />
   </PhoneSheet>
 </template>

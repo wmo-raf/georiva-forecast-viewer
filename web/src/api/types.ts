@@ -94,6 +94,8 @@ export interface Source {
   u_version?: string;
   v_version?: string;
   pressure?: PressureOverlay;
+  /** The areas made from this variable, in the operator's order; absent where there are none to show. */
+  areas?: AreaSet[];
   /**
    * The Forti forecast model whose town forecasts this source's weather
    * symbols come from (`/api/forecast/{model}/places/`), or blank for none.
@@ -120,6 +122,35 @@ export interface PressureOverlay {
   to_hpa: number;
   /** The pressure variable's own render-config token: its texture's `v=`, not the source's. */
   version: string;
+}
+
+/** Areas above or below thresholds, made from a source's variable: their name and the address of their collection. */
+export interface AreaSet {
+  name: string;
+  catalog: string;
+  collection: string;
+  variable: string;
+}
+
+/** `GET /api/display/<catalog>/<collection>/?reference_time=`: a run's Shapes, oldest first (core's ADR 0067). */
+export interface RunShapesResponse {
+  shapes: RunShapes[];
+}
+
+export interface RunShapes {
+  /** The document's valid time: its window's end. */
+  time: string;
+  /** What it covers, start and end; null when it is of its time alone. */
+  window: [string, string] | null;
+  /** Where the GeoJSON is: core's own address, used as given. */
+  url: string;
+  areas: AreasSummary | null;
+}
+
+export interface AreasSummary {
+  direction: string;
+  units?: string;
+  levels: { level: number; polygons: number; empty: boolean }[];
 }
 
 /** `GET /api/runs/<catalog>/<collection>/` */

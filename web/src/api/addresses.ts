@@ -7,7 +7,7 @@
  * catalogue's config supplies.
  */
 
-import type { Source } from "./types";
+import type { AreaSet, Source } from "./types";
 
 export function catalogueUrl(): string {
   return "/api/forecast-viewer/";
@@ -28,6 +28,12 @@ const RUNS_LIMIT = 20;
  */
 export function runsUrl(source: Source, variable: string): string {
   return `/api/runs/${source.catalog}/${source.collection}/?variable=${encodeURIComponent(variable)}&valid_times=1&limit=${RUNS_LIMIT}`;
+}
+
+/** The areas a set holds for one run. The run is written in full, `+` and all. */
+export function runShapesUrl(set: AreaSet, referenceTime: string): string {
+  const params = new URLSearchParams({ reference_time: referenceTime, variable: set.variable });
+  return `/api/display/${set.catalog}/${set.collection}/?${params}`;
 }
 
 /** A Forti model's whole latest run, told for its towns. */

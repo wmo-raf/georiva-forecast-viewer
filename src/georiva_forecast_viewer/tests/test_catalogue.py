@@ -32,8 +32,11 @@ from georiva_forecast_viewer.pyramid import pyramid_in
 from .factories import (
     IFS_VARIABLES,
     WRF_VARIABLES,
+    areas_made_from,
     bind,
     give_unit,
+    make_area_set,
+    make_areas,
     make_collection,
     make_pressure_quantity,
     make_quantity,
@@ -495,3 +498,47 @@ class WeatherLayerTests(TestCase):
         make_source(make_collection("theirs", org_slug="other-org"), slug="theirs", symbols_model="ecmwf-ifs")
 
         self.assertEqual(self._weather()["sources"], [])
+
+
+class AreasTests(TestCase):
+    """A source lists its area sets under the quantity they were made from, for those who may see them."""
+
+    def setUp(self):
+        dial_org(self.client)
+        self.collection = make_collection("ecmwf-ifs", variables=("tp", "t2m"))
+        self.tp = self.collection.variables.get(slug="tp")
+        self.source = make_source(self.collection)
+        bind(self.source, make_quantity("rain", order=0), variable="tp")
+        bind(self.source, make_quantity("t2m", order=1), variable="t2m")
+
+    def listed(self, made):
+        with areas_made_from(made):
+            quantities = self.client.get(reverse(URL)).json()["quantities"]
+        return {quantity["slug"]: quantity["sources"][0].get("areas") for quantity in quantities}
+
+    def test_a_set_is_listed_under_the_quantity_it_was_made_from_alone(self):
+        areas = make_areas()
+        make_area_set(self.source, areas)
+        entry = {"name": "24 h rain", "catalog": "models", "collection": "rain-areas", "variable": "areas"}
+        self.assertEqual(self.listed({areas: self.tp}), {"rain": [entry], "t2m": None})
+
+    def test_several_sets_keep_the_operators_order(self):
+        second, first = make_areas("wet"), make_areas("very-wet")
+        make_area_set(self.source, second, name="Second", sort_order=1)
+        make_area_set(self.source, first, name="First", sort_order=0)
+        listed = self.listed({first: self.tp, second: self.tp})["rain"]
+        self.assertEqual([entry["name"] for entry in listed], ["First", "Second"])
+
+    def test_private_areas_are_absent_for_a_visitor_who_may_see_the_model(self):
+        areas = make_areas(visibility="private")
+        make_area_set(self.source, areas)
+        self.assertIsNone(self.listed({areas: self.tp})["rain"])
+
+        user = get_user_model().objects.create_user(username="member", password="not-a-real-password")
+        join_org(user)
+        self.client.force_login(user)
+        self.assertEqual(len(self.listed({areas: self.tp})["rain"]), 1)
+
+    def test_a_set_whose_product_is_gone_is_absent(self):
+        make_area_set(self.source, make_areas())
+        self.assertIsNone(self.listed({})["rain"])

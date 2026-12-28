@@ -5,7 +5,9 @@ import Legend from "./components/Legend.vue";
 import LinkNotice from "./components/LinkNotice.vue";
 import MapView from "./components/MapView.vue";
 import MeteogramPanel from "./components/MeteogramPanel.vue";
+import AreasKey from "./components/AreasKey.vue";
 import ModelPanel from "./components/ModelPanel.vue";
+import OverlaysControl from "./components/OverlaysControl.vue";
 import PhoneChrome from "./components/PhoneChrome.vue";
 import Rail from "./components/Rail.vue";
 import Toolbar from "./components/Toolbar.vue";
@@ -39,6 +41,7 @@ const frameReady = ref(false);
 const rasterError = ref<string | null>(null);
 const windError = ref<string | null>(null);
 const pressureError = ref<string | null>(null);
+const areasError = ref<string | null>(null);
 
 /** Every failure that leaves the map standing, as one floating notice. */
 const warnings = computed(() =>
@@ -47,6 +50,7 @@ const warnings = computed(() =>
     rasterError.value ? `Texture failed: ${rasterError.value}` : null,
     windError.value ? `Wind failed: ${windError.value}` : null,
     pressureError.value ? `Pressure failed: ${pressureError.value}` : null,
+    areasError.value ? `Areas failed: ${areasError.value}` : null,
   ].filter((message): message is string => message !== null),
 );
 
@@ -67,6 +71,7 @@ onMounted(viewer.load);
       @raster-error="rasterError = $event"
       @wind-error="windError = $event"
       @pressure-error="pressureError = $event"
+      @areas-error="areasError = $event"
     />
     <div v-if="viewer.state.status === 'error'" class="notice notice--error">{{ viewer.state.error }}</div>
     <div v-else-if="viewer.state.status === 'empty'" class="notice">Nothing is configured for this viewer yet.</div>
@@ -77,7 +82,8 @@ onMounted(viewer.load);
       <PhoneChrome v-if="phone" :frame-ready="frameReady" :warnings="warnings" @height="dockHeight = $event" />
       <template v-else>
         <Rail />
-        <div v-if="warnings.length" class="notice notice--error notice--floating">
+        <OverlaysControl />
+        <div v-if="warnings.length" class="notice notice--error">
           <p v-for="message in warnings" :key="message">{{ message }}</p>
         </div>
         <!-- One row: the time control takes what is left of the width, and the
@@ -88,6 +94,7 @@ onMounted(viewer.load);
           <LinkNotice />
           <DayStrip :frame-ready="frameReady" />
           <div class="corner">
+            <AreasKey />
             <ModelPanel />
             <Toolbar />
             <Legend />

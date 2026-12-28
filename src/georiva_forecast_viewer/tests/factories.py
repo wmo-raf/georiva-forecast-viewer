@@ -1,8 +1,11 @@
 """One organisation's forecast collection, with the variables a viewer binds."""
 
+from types import SimpleNamespace
+from unittest import mock
+
 from georiva.core.models import Catalog, Collection, Unit, Variable
 from georiva.organisations.testing import DEFAULT_TEST_ORG_SLUG, make_organisation
-from georiva_forecast_viewer.models import ForecastSource, ForecastViewerSettings, Quantity, QuantityBinding
+from georiva_forecast_viewer.models import AreaSet, ForecastSource, ForecastViewerSettings, Quantity, QuantityBinding
 
 #: IFS-style slugs. A second collection uses the WRF spellings so a test can bind
 #: two differently named variables to one quantity, which is the plugin's point.
@@ -81,3 +84,28 @@ def bind(source, quantity, variable=None, u=None, v=None):
         u_variable=by_slug[u] if u else None,
         v_variable=by_slug[v] if v else None,
     )
+
+
+def make_areas(slug="rain-areas", **fields):
+    """The variable of a collection holding areas, as a derived product's output does."""
+    return make_collection(slug, variables=("areas",), **fields).variables.get()
+
+
+def make_area_set(source, variable, name="24 h rain", **fields):
+    return AreaSet.objects.create(source=source, variable=variable, name=name, **fields)
+
+
+def areas_made_from(made):
+    """Core's answer to which areas are made from a collection, given as {areas' variable: variable made from}.
+
+    What core answers is core's to test; a product, its run and its files are
+    a great deal to build for the one line this plugin reads."""
+
+    def answer(collection):
+        return [
+            SimpleNamespace(variable=areas, source_variable=source)
+            for areas, source in made.items()
+            if source.collection_id == collection.pk
+        ]
+
+    return mock.patch("georiva_forecast_viewer.areas.products.shapes_made_from", side_effect=answer)

@@ -8,11 +8,24 @@
  */
 
 import { computed, reactive, ref, shallowRef, watch } from "vue";
-import { encodedPreviewUrl, vectorPreviewUrl } from "../api/addresses";
-import { loadCatalogue, loadEdr, loadPlaces, loadRuns } from "../api/client";
-import type { Catalogue, EdrCollection, EdrParameter, PlacesMatrix, Quantity, Run, RunsResponse, Source } from "../api/types";
+import { encodedPreviewUrl, runShapesUrl, vectorPreviewUrl } from "../api/addresses";
+import { loadCatalogue, loadEdr, loadPlaces, loadRuns, loadRunShapes } from "../api/client";
+import type { Catalogue, EdrCollection, EdrParameter, PlacesMatrix, Quantity, Run, RunShapes, RunsResponse, Source } from "../api/types";
 import { extentOf, type Extent } from "../map/framing";
 import { symbolsAt } from "../map/symbols";
+import {
+  type AreasSettings,
+  chosenSet,
+  levelsOf,
+  loadAreasSettings,
+  mayStillCome,
+  offersAreas,
+  periodText,
+  saveAreasSettings,
+  setKey,
+  shapesAt,
+  switchLevel,
+} from "./areas";
 import { drawnParameter, type Frame } from "./drawn";
 import { selectQuantity, selectSource, sourceOf, type Selection } from "./selection";
 import { isStale, openingStep, playNext } from "./now";
@@ -77,6 +90,8 @@ interface State {
    * pressure binding.
    */
   pressure: PressureSettings;
+  /** Areas: switched on or not, which set, and the levels off, from the Overlays control and remembered. */
+  areas: AreasSettings;
   /** The basemap each kind of layer shows, from the toolbar and remembered (`basemapChoice.ts`). */
   basemaps: BasemapChoice;
   /** Which clock valid times are shown on, from the settings panel and remembered (`timeSettings.ts`). */
@@ -121,6 +136,7 @@ const state = reactive<State>({
   playing: false,
   wind: openedWind.shown,
   pressure: loadPressureSettings(),
+  areas: loadAreasSettings(),
   basemaps: loadBasemaps(),
   timeMode: loadTimeMode(),
   symbolsMatrix: null,
@@ -132,6 +148,12 @@ const state = reactive<State>({
 watch(
   () => ({ ...state.pressure }),
   (settings) => savePressureSettings(settings),
+);
+
+watch(
+  () => state.areas,
+  (settings) => saveAreasSettings(settings),
+  { deep: true },
 );
 
 watch(
@@ -475,6 +497,96 @@ const pressureTextureUrl = computed(() => {
   );
 });
 
+/** The area sets of the model and quantity on screen. None in Weather, which binds no quantity. */
+const areaSets = computed(() => source.value?.areas ?? []);
+
+/** Where the choice of a set is remembered: each model has its own, for each quantity. */
+const areasPlace = computed(() => `${state.selection?.source}/${state.selection?.quantity}`);
+
+const areaSet = computed(() => chosenSet(areaSets.value, state.areas.chosen[areasPlace.value]));
+
+/** Areas as the Overlays control lists them: absent where no model has any over this quantity. */
+const areasOverlay = computed(() =>
+  offersAreas(quantity.value)
+    ? { on: state.areas.on, unavailable: areaSet.value ? null : `Not made for ${source.value?.name}` }
+    : null,
+);
+
+/** How many overlays are on the map: the control's badge. */
+const overlaysOn = computed(() => (areasOverlay.value?.on && !areasOverlay.value.unavailable ? 1 : 0));
+
+/** Which areas the run on screen has, once asked; null until then. */
+const runAreas = shallowRef<RunShapes[] | null>(null);
+const areasFailed = ref(false);
+
+const areasListing = computed(() =>
+  state.areas.on && areaSet.value && run.value ? runShapesUrl(areaSet.value, run.value.reference_time) : null,
+);
+
+async function loadRunAreas(url: string) {
+  try {
+    const { shapes } = await loadRunShapes(url);
+    if (areasListing.value !== url) return;
+    runAreas.value = shapes;
+    areasFailed.value = false;
+  } catch {
+    // One that was here stays: a failed second look takes nothing off the map.
+    if (areasListing.value === url && !runAreas.value) areasFailed.value = true;
+  }
+}
+
+watch(
+  areasListing,
+  (url) => {
+    runAreas.value = null;
+    areasFailed.value = false;
+    if (url) void loadRunAreas(url);
+  },
+  { immediate: true },
+);
+
+// A run's areas are made after it, a day at a time: asked for again while the step on screen waits for its own.
+watch(now, () => {
+  const url = areasListing.value;
+  if (url && (areasFailed.value || (runAreas.value && mayStillCome(runAreas.value, time.value)))) void loadRunAreas(url);
+});
+
+const areasLoading = computed(() => !!areasListing.value && !runAreas.value && !areasFailed.value);
+
+/** The areas covering the step on screen. */
+const areasShown = computed(() => (runAreas.value ? shapesAt(runAreas.value, time.value) : null));
+
+/** The address the map draws areas from; null when there are none to draw. */
+const areasUrl = computed(() => areasShown.value?.url ?? null);
+
+const areaLevels = computed(() =>
+  areaSet.value ? levelsOf(runAreas.value ?? [], areasShown.value, state.areas.off[setKey(areaSet.value)]) : [],
+);
+
+const areasPeriod = computed(() => periodText(areasShown.value, zone.value));
+
+/** Why areas that are switched on are not on the map; null when they are, or are on their way. */
+const areasNote = computed(() => {
+  if (areasFailed.value) return "Could not be loaded";
+  if (!runAreas.value || !time.value || areasShown.value) return null;
+  // Past the last day made, it cannot be told whether another is coming: a product may cover part of a run.
+  return runAreas.value.length === 0 ? "Not ready for this run yet" : "None at this step";
+});
+
+function setAreasOn(on: boolean) {
+  state.areas.on = on;
+}
+
+function pickAreaSet(key: string) {
+  state.areas.chosen[areasPlace.value] = key;
+}
+
+function setAreaLevel(level: number, on: boolean) {
+  if (!areaSet.value) return;
+  const key = setKey(areaSet.value);
+  state.areas.off[key] = switchLevel(state.areas.off[key], level, on);
+}
+
 /**
  * What a switch frames (`map/framing.ts`): the Weather area while in Weather,
  * the model's EDR extent otherwise — each only once it is the current
@@ -767,6 +879,18 @@ export function useViewer() {
     textureUrl,
     windTextureUrl,
     pressureTextureUrl,
+    areaSets,
+    areaSet,
+    areasOverlay,
+    overlaysOn,
+    areasLoading,
+    areasUrl,
+    areaLevels,
+    areasPeriod,
+    areasNote,
+    setAreasOn,
+    pickAreaSet,
+    setAreaLevel,
     weather,
     basemap,
     localZone,
