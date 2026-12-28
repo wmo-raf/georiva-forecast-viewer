@@ -2,7 +2,7 @@
 
 import { catalogueUrl, edrCollectionUrl, placesUrl, pointForecastUrl, runsUrl } from "./addresses";
 import type { ForecastJSON } from "../meteogram/types";
-import type { Catalogue, EdrCollection, PlacesMatrix, RunsResponse, Source } from "./types";
+import type { Catalogue, EdrCollection, PlacesMatrix, RunShapesResponse, RunsResponse, Source } from "./types";
 
 export class HttpError extends Error {
   constructor(
@@ -22,6 +22,10 @@ async function getJson<T>(url: string): Promise<T> {
 export const loadCatalogue = () => getJson<Catalogue>(catalogueUrl());
 export const loadRuns = (source: Source, variable: string) => getJson<RunsResponse>(runsUrl(source, variable));
 export const loadEdr = (source: Source) => getJson<EdrCollection>(edrCollectionUrl(source));
+/** A run's areas, by the address `runShapesUrl` builds. */
+export const loadRunShapes = (url: string) => getJson<RunShapesResponse>(url);
+/** One areas document, by the address core listed it at. */
+export const loadShapes = (url: string) => getJson<GeoJSON.FeatureCollection>(url);
 
 /**
  * One point's forecast. Not retried: a 503 here means the serving pair is

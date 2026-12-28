@@ -24,6 +24,7 @@ from georiva.core.models import Collection
 from georiva.organisations.access import require_active_org
 from georiva.organisations.ownership import scope_rows
 
+from .areas import areas_by_variable
 from .models import ForecastSource, ForecastViewerSettings, QuantityBinding
 from .opening import describe_opening_view
 from .pressure import describe_pressure
@@ -176,6 +177,7 @@ def describe_quantities(request, settings):
     """Quantities in their order, each with its sources in theirs."""
     by_quantity = {}
     pressure = pressure_by_source(request, settings)
+    areas = areas_by_variable(request)
     for binding in visible_bindings(request).order_by(
         "quantity__order", "quantity__name", "source__order", "source__name"
     ):
@@ -196,6 +198,10 @@ def describe_quantities(request, settings):
         # drawn over whichever quantity is selected, as wind is.
         if binding.source_id in pressure:
             described["pressure"] = pressure[binding.source_id]
+        # On this quantity's listing alone: areas are drawn only over the data
+        # they were made from.
+        if (binding.source_id, binding.variable_id) in areas:
+            described["areas"] = areas[binding.source_id, binding.variable_id]
         entry["sources"].append(described)
     return list(by_quantity.values())
 

@@ -1,6 +1,6 @@
 """What the viewer offers, as the operator declares it (wmo-raf/georiva#594).
 
-Three rows describe one switchable thing on the map:
+These rows describe what can be switched on the map:
 
 - A :class:`Quantity` is the *shared* thing a user selects — "2 m temperature",
   "10 m wind" — independent of which model shows it. It is the primary
@@ -12,6 +12,8 @@ Three rows describe one switchable thing on the map:
 - A :class:`QuantityBinding` says which of a source's variables *is* a quantity:
   one variable for a scalar, a u/v pair for a vector. IFS ``t2m`` and WRF
   ``t2`` are the same quantity through two bindings.
+- An :class:`AreaSet` is areas made from a source's data (above 10, 25 and
+  50 mm in a day, say), offered over the quantity they were made from.
 
 Everything is per organisation. A quantity carries its organisation directly;
 a source is owned through its collection, like every core row; the settings
@@ -30,6 +32,7 @@ from modelcluster.models import ClusterableModel
 from wagtail.admin.forms import WagtailAdminModelForm
 from wagtail.admin.panels import FieldPanel, MultiFieldPanel
 from wagtail.contrib.settings.models import BaseSiteSetting, register_setting
+from wagtail.models import Orderable
 
 from georiva.organisations.access import organisation_of
 
@@ -265,6 +268,36 @@ class QuantityBinding(models.Model):
 
         if errors:
             raise ValidationError(errors)
+
+
+class AreaSet(Orderable):
+    """Areas a derived product made from one source's data, offered over the map.
+
+    Only the areas are named. Which quantity they are drawn over is not a
+    choice: it is the one bound to the variable their product reads, asked of
+    core each time (``areas.py``), so it cannot come to disagree with the product.
+    """
+
+    ORGANISATION_LOOKUP = "source__collection__catalog__organisation"
+
+    source = ParentalKey(ForecastSource, on_delete=models.CASCADE, related_name="area_sets")
+    name = models.CharField(max_length=60, help_text="Shown to users, before each level, e.g. '24 h rain'.")
+    variable = models.ForeignKey(
+        "georivacore.Variable",
+        on_delete=models.CASCADE,
+        related_name="+",
+        verbose_name="areas",
+        help_text="Areas made from this source's collection by a derived product.",
+    )
+
+    class Meta(Orderable.Meta):
+        verbose_name = "area set"
+        constraints = [
+            models.UniqueConstraint(fields=["source", "variable"], name="unique_areas_per_source"),
+        ]
+
+    def __str__(self):
+        return self.name
 
 
 class ForecastViewerSettingsForm(WagtailAdminModelForm):

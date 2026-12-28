@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AREAS_LAYER_IDS,
   DATA_ANCHOR_ID,
   PLACES_SOURCE_ID,
   WEATHER_SYMBOLS_LAYER_ID,
@@ -56,6 +57,15 @@ describe("the data anchor", () => {
   it("is invisible, so it changes nothing but the order", () => {
     const anchor = GREY_BASEMAP.layers.find((layer) => layer.id === DATA_ANCHOR_ID);
     expect(anchor).toMatchObject({ type: "background", paint: { "background-opacity": 0 } });
+  });
+});
+
+describe("areas", () => {
+  it("are drawn over the data and under the borders and names, the outline last", () => {
+    const at = AREAS_LAYER_IDS.map(indexOf);
+    expect(Math.min(...at)).toBeGreaterThan(indexOf(DATA_ANCHOR_ID));
+    expect(Math.max(...at)).toBeLessThan(indexOf("coastline"));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 });
 

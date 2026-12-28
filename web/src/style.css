@@ -179,14 +179,6 @@ button {
   margin-top: 4px;
 }
 
-/* Beside the rail rather than over it, in the top-right corner. */
-.notice--floating {
-  top: 16px;
-  left: auto;
-  right: 16px;
-  transform: none;
-}
-
 /* What an address asked for and did not get (#958): above the time bar, at
    its left edge, out of the bar's row so nothing in it moves. */
 .link-notice {
@@ -955,6 +947,151 @@ button {
   .switch::before {
     transition: none;
   }
+}
+
+/* ---- overlays ---- */
+
+/* The top-right corner: what goes over the layer, across from the layer. */
+.overlays {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+}
+
+.overlays__pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--fv-bar-h);
+  box-sizing: border-box;
+  padding: 0 10px;
+  background: var(--fv-panel);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overlays__pill:hover {
+  background: var(--fv-panel-solid);
+}
+
+.overlays__pill:focus-visible {
+  outline: 2px solid var(--fv-accent);
+  outline-offset: 2px;
+}
+
+.overlays__badge {
+  min-width: 18px;
+  box-sizing: border-box;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--fv-accent);
+  color: var(--fv-accent-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* The settings' panel, dropping down rather than up. */
+.overlays .dropup {
+  top: calc(100% + 8px);
+  bottom: auto;
+  max-height: calc(100dvh - 100px);
+}
+
+.overlays__set {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--fv-border);
+  border-radius: 8px;
+  background: var(--fv-panel);
+  color: var(--fv-fg);
+  font: inherit;
+}
+
+.overlays__name {
+  margin: 8px 0 0;
+}
+
+.overlays__period {
+  margin: 6px 0 4px;
+  color: var(--fv-muted);
+  font-size: 12px;
+}
+
+.overlays__level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.overlays__level input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--fv-accent);
+}
+
+.overlays__count {
+  margin-left: auto;
+  color: var(--fv-muted);
+  font-size: 12px;
+}
+
+.areas-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+/* What the outlines on the map are, once the panel saying so is closed. */
+.areas-key {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 7px 10px;
+  background: var(--fv-panel);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  font-size: 12px;
+}
+
+.areas-key__title {
+  font-weight: 600;
+}
+
+.areas-key__period {
+  color: var(--fv-muted);
+  font-size: 11px;
+}
+
+.areas-key__levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.areas-key__levels li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
 }
 
 /* ---- legend ---- */
@@ -2022,6 +2159,7 @@ button {
 }
 
 .phone__tool {
+  position: relative;
   display: grid;
   place-items: center;
   width: var(--fv-touch);
@@ -2034,6 +2172,16 @@ button {
 
 .phone__tool + .phone__tool {
   border-top: 1px solid var(--fv-border);
+}
+
+.phone__tool .overlays__badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
 }
 
 .phone__tool:disabled {
@@ -2666,6 +2814,25 @@ button {
   margin-top: 4px;
   padding: 0 4px;
   font-size: 14px;
+}
+
+.sheet .overlays__set {
+  height: var(--fv-touch);
+  font-size: 16px;
+}
+
+.sheet .overlays__level {
+  min-height: var(--fv-touch);
+}
+
+.sheet .overlays__level input {
+  width: 20px;
+  height: 20px;
+}
+
+.sheet .overlays__period,
+.sheet .overlays__count {
+  font-size: 13px;
 }
 
 /* ---- a phone's point forecast ---- */

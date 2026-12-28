@@ -14,6 +14,7 @@ into `../src/georiva_forecast_viewer/static/forecast_viewer/` on release, where
 | Each run's valid times, unit, and render contract (colour table, encoding curve, legend, unscale range) | `GET /api/edr/collections/<collection>/` |
 | One step's value-encoded texture | `GET /titiler/<org>/<catalog>/<collection>/<variable>/encoded-preview.png?time=&reftime=` |
 | One step's wind pair, as two bands | `GET /titiler/<org>/<catalog>/<collection>/vector-preview.png?u_variable=&v_variable=&time=&reftime=` |
+| Which areas a run has, and each one's GeoJSON | `GET /api/display/<catalog>/<collection>/?reference_time=&variable=`, then the `url` it lists |
 
 The quantity is the primary selection; the source list is the sources bound to
 it (`src/state/selection.ts`). Only complete runs are offered, latest first
@@ -76,6 +77,24 @@ layers apply before finding lines and centres (a grid about a fifteenth of that
 radius), so a WRF domain keeps its own detail while a global model's lines lose
 the 8-bit stair-steps and the rings over high ground. Wind and isobars are
 independent: switching one never switches the other.
+
+## Overlays
+
+The Overlays control, top right (on a phone, the first of the tools, opening a
+sheet), holds what is drawn over the layer. Areas is its only one so far; wind
+and pressure are still in the settings. It stands wherever *any* model has areas
+over the quantity on screen, and says so when the current one does not. Another
+overlay is a section in `OverlaySections.vue` and a count in the store's
+`overlaysOn`.
+
+Areas (`state/areas.ts`) are drawn only over the quantity they were made from.
+One document covers one window, a day say, and is shown at every step after the
+window's start up to its end. The raster under them may be a total since the run
+began while they are of their window alone, so the period is always written with
+them: in the panel, and in the key by the legend once the panel is closed. The
+colour and name of each level are its product's, as core's listing gives them. On or off, the set chosen and
+the levels switched off are remembered. A run whose areas are not made yet is
+drawn without them, says so, and is asked again every minute.
 
 ## The basemap
 

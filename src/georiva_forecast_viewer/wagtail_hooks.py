@@ -15,7 +15,10 @@ The settings page is Wagtail's own, registered beside the model: a
 ``BaseSiteSetting`` is per Site, and the Site is the organisation.
 """
 
+import copy
+
 from django import forms
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from wagtail import hooks
@@ -25,9 +28,11 @@ from wagtail.snippets.models import register_snippet
 from wagtail.snippets.views.snippets import CreateView, EditView, SnippetViewSet, SnippetViewSetGroup
 
 from georiva.core.menus import APPS_MENU_HOOK, open_web_app_item
+from georiva.core.models import Variable
 from georiva.organisations.access import require_active_org
 from georiva.organisations.scoping import OrgScopedViewSetMixin
 
+from .areas import sources_of_areas
 from .forms import ForecastSourceForm
 from .icons import ICON_CHOICES
 from .models import VARIABLE_FIELDS, ForecastSource, ForecastViewerSettings, Quantity
@@ -78,7 +83,38 @@ class ForecastSourceEditView(EditView):
         formset.form = type(formset.form.__name__, (formset.form,), {})
         for field in VARIABLE_FIELDS:
             formset.form.base_fields[field] = formset.form.base_fields[field].__class__(queryset=own, required=False)
+        # The areas made from this collection, and those already chosen: areas
+        # whose files have all aged out are not made again until the next run.
+        chosen = self.object.area_sets.values("variable")
+        _offer_areas(
+            form, Variable.objects.filter(Q(pk__in=sources_of_areas(self.object.collection)) | Q(pk__in=chosen))
+        )
         return form
+
+
+class ForecastSourceCreateView(CreateView):
+    """Offers no areas: which there are depends on the collection, not chosen yet."""
+
+    def get_form(self, *args, **kwargs):
+        form = super().get_form(*args, **kwargs)
+        _offer_areas(form, Variable.objects.none())
+        return form
+
+
+def _offer_areas(form, variables):
+    """Each area set row, present and future, offers ``variables``, named by the collection holding them."""
+    formset = form.formsets["area_sets"]
+    formset.form = type(formset.form.__name__, (formset.form,), {})
+    # The class's own copy: the fields are shared with every other form of this class.
+    formset.form.base_fields = copy.deepcopy(formset.form.base_fields)
+    variables = variables.select_related("collection")
+    for field in [formset.form.base_fields["variable"], *(row.fields["variable"] for row in formset.forms)]:
+        field.label_from_instance = _name_areas
+        field.queryset = variables
+
+
+def _name_areas(variable):
+    return f"{variable.collection.name} › {variable.name}"
 
 
 def _offer_only(row, variables):
@@ -91,6 +127,7 @@ class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
     icon = "site"
     menu_label = "Sources"
     list_display = ["name", "slug", "collection", "order"]
+    add_view_class = ForecastSourceCreateView
     edit_view_class = ForecastSourceEditView
     # An ``ObjectList`` rather than ``panels``, for the one thing only it can
     # carry: the base form class, which holds the add form's same-collection rule.
@@ -122,6 +159,17 @@ class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
                     FieldPanel("u_variable"),
                     FieldPanel("v_variable"),
                 ],
+            ),
+            InlinePanel(
+                "area_sets",
+                heading="Areas",
+                label="Area set",
+                help_text=(
+                    "Areas above or below thresholds, made from this source by a derived product. Users switch "
+                    "them on under Overlays, over the quantity they were made from. Save a new source "
+                    "before choosing its areas. Areas in a private collection show only to those who may see it."
+                ),
+                panels=[FieldPanel("name"), FieldPanel("variable")],
             ),
         ],
         base_form_class=ForecastSourceForm,

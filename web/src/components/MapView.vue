@@ -33,6 +33,10 @@
  * A thin bar along the top edge says a frame is on its way, once the wait is
  * long enough to notice.
  *
+ * Areas above or below thresholds are the page's own GeoJSON rather than a
+ * texture (`state/areas.ts`), drawn in the style's own layers above all of
+ * these. A step waits for them as it does for the rest.
+ *
  * The scalar's slot also feeds the names: every city and town on screen
  * carries the value under it (`map/places.ts`), read off the texture already
  * drawn, so a value costs no request. They are refilled when the frame
@@ -70,11 +74,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 import { ContourLayer, HighLowLayer, ImageInterpolation, ImageType, ParticleLayer, RasterLayer } from "weatherlayers-gl";
+import { loadShapes } from "../api/client";
 import type { PressureOverlay, ViewerConfig } from "../api/types";
 import type { Frame } from "../state/drawn";
 import { delayed } from "../ui/delayed";
 import { LAYER_UNSCALE, layerPalette, renderContractGap } from "../map/colourTable";
 import {
+  AREAS_LAYER_IDS,
+  AREAS_SOURCE_ID,
   DATA_ANCHOR_ID,
   PLACES_SOURCE_ID,
   WEATHER_SYMBOLS_LAYER_ID,
@@ -163,6 +170,7 @@ const emit = defineEmits<{
   rasterError: [message: string | null];
   windError: [message: string | null];
   pressureError: [message: string | null];
+  areasError: [message: string | null];
 }>();
 
 const viewer = useViewer();
@@ -377,10 +385,74 @@ follow(viewer.textureUrl, raster, () =>
 follow(viewer.windTextureUrl, wind);
 follow(viewer.pressureTextureUrl, pressure, () => viewer.pressureToDraw.value);
 
+const EMPTY = { type: "FeatureCollection" as const, features: [] };
+
+/** A level's colour: its product's, which the document does not hold. */
+const shadeOf = (feature: GeoJSON.Feature) =>
+  viewer.areaLevels.value.find((l) => l.level === feature.properties?.level)?.shade ?? "#fbbf24";
+
+/** The areas on the map, each feature with its shade; empty when there are none. */
+const areas = shallowRef<GeoJSON.FeatureCollection>(EMPTY);
+const areasPending = ref(false);
+const areasError = ref<string | null>(null);
+/** The document `areas` came from: every step of one day is the same one. */
+let areasFrom: string | null = null;
+
+function drawAreas() {
+  map?.getSource<GeoJSONSource>(AREAS_SOURCE_ID)?.setData(areas.value);
+}
+
+/** Hide the levels switched off. A level holds the ones beyond it, so any of them stands alone. */
+function filterAreas() {
+  if (!map) return;
+  const off = viewer.areaLevels.value.filter((l) => !l.on).map((l) => l.level);
+  const shown = ["!", ["in", ["get", "level"], ["literal", off]]] as FilterSpecification;
+  for (const id of AREAS_LAYER_IDS) if (map.getLayer(id)) map.setFilter(id, shown);
+}
+
+watch(
+  viewer.areasUrl,
+  async (next) => {
+    areasError.value = null;
+    if (!next || next !== areasFrom) {
+      // Another day's areas, or another run's, are not this step's: gone at once, not held like a texture.
+      areas.value = EMPTY;
+      areasFrom = null;
+      drawAreas();
+    }
+    areasPending.value = !!next && next !== areasFrom;
+    if (!next || !areasPending.value) return;
+    try {
+      const loaded = await loadShapes(next);
+      if (viewer.areasUrl.value !== next) return;
+      areas.value = {
+        ...loaded,
+        features: loaded.features.map((f) => ({ ...f, properties: { ...f.properties, shade: shadeOf(f) } })),
+      };
+      areasFrom = next;
+      drawAreas();
+    } catch (error) {
+      if (viewer.areasUrl.value !== next) return;
+      areasError.value = String(error);
+    }
+    areasPending.value = false;
+  },
+  { immediate: true },
+);
+watch(viewer.areaLevels, filterAreas);
+watch(areasError, (message) => emit("areasError", message), { immediate: true });
+
 // Pressure is gated like wind: while it is switched on, playback waits for the
 // isobars, so they are never a step behind the field under them. Switched off,
 // its URL is null and the slot is never pending.
-const ready = computed(() => !raster.pending.value && !wind.pending.value && !pressure.pending.value);
+const ready = computed(
+  () =>
+    !raster.pending.value &&
+    !wind.pending.value &&
+    !pressure.pending.value &&
+    !viewer.areasLoading.value &&
+    !areasPending.value,
+);
 watch(ready, (value) => emit("frameReady", value), { immediate: true });
 // A core too old to describe how it renders is said once, in place of the
 // raster, rather than drawn some other way (wmo-raf/georiva-forecast-viewer#34).
@@ -624,8 +696,6 @@ function refreshPlaces() {
 
 watch([scalarValueAt, () => viewer.quantity.value?.decimals], refreshPlaces);
 
-const EMPTY = { type: "FeatureCollection" as const, features: [] };
-
 /**
  * Put the step's symbols on the map, or take them off. The layer is hidden
  * outside Weather rather than merely emptied, so its source — and the icons'
@@ -823,6 +893,8 @@ onMounted(() => {
     map!.addControl(overlay);
     refreshPlaces();
     drawSymbols();
+    filterAreas();
+    drawAreas();
   });
 });
 

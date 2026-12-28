@@ -67,6 +67,13 @@ export const DATA_ANCHOR_ID = "georiva-data-anchor";
 export const PLACES_SOURCE_ID = "places";
 
 /**
+ * Areas above or below thresholds (`state/areas.ts`), filled by `MapView.vue`.
+ * Declared empty, like the places. Each feature carries its `level` and `shade`.
+ */
+export const AREAS_SOURCE_ID = "areas";
+export const AREAS_LAYER_IDS = ["areas-fill", "areas-casing", "areas-line"] as const;
+
+/**
  * The towns with their weather symbols (`map/symbols.ts`), filled by
  * `MapView.vue` from a Forti model's town forecasts. Declared empty, like the
  * places, so the layer exists from the first frame and only its data changes.
@@ -439,6 +446,34 @@ const shadow: LayerSpecification[] = [
       ]),
       "raster-fade-duration": 0,
     },
+  },
+];
+
+/**
+ * Areas, over the data and under the borders and names. The raster beneath is
+ * what is being read, so the fill only tints it and the outline does the work:
+ * on a dark casing, since a pale level's own line is lost over a pale raster.
+ */
+const areas: LayerSpecification[] = [
+  {
+    id: AREAS_LAYER_IDS[0],
+    type: "fill",
+    source: AREAS_SOURCE_ID,
+    paint: { "fill-color": ["get", "shade"], "fill-opacity": 0.14, "fill-antialias": false },
+  },
+  {
+    id: AREAS_LAYER_IDS[1],
+    type: "line",
+    source: AREAS_SOURCE_ID,
+    layout: { "line-join": "round" },
+    paint: { "line-color": "#1b1b1b", "line-opacity": 0.55, "line-width": byZoom([[2, 2.6], [6, 4.4]]) },
+  },
+  {
+    id: AREAS_LAYER_IDS[2],
+    type: "line",
+    source: AREAS_SOURCE_ID,
+    layout: { "line-join": "round" },
+    paint: { "line-color": ["get", "shade"], "line-width": byZoom([[2, 1.4], [6, 2.6]]) },
   },
 ];
 
@@ -937,6 +972,7 @@ function greySpec(shoreShadow: boolean): StyleSpecification {
     sources: {
       openmaptiles: { type: "vector", url: `${OPENFREEMAP}/planet` },
       [PLACES_SOURCE_ID]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      [AREAS_SOURCE_ID]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       [WEATHER_SYMBOLS_SOURCE_ID]: {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -958,6 +994,7 @@ function greySpec(shoreShadow: boolean): StyleSpecification {
       ...ground,
       anchor,
       ...(shoreShadow ? shadow : []),
+      ...areas,
       ...boundaries,
       ...placeLabels,
       ...waterLabels,

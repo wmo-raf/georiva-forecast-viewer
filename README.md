@@ -45,6 +45,12 @@ GeoRiva's process and talks to it over public HTTP routes only.
 - **Binding** — which of a source's variables *is* a quantity. IFS `t2m` and
   WRF `t2` are one quantity through two bindings; IFS `10u`/`10v` and WRF
   `u10`/`v10` are one wind.
+- **Area set** — areas above or below thresholds, made from a source by one of
+  core's derived products ("24 h rain" above 10, 25 and 50 mm), with the name
+  users see. Only areas made straight from the source's own collection are
+  offered. Which quantity they show over is not a choice: it is the one bound to
+  the variable their product reads. A set in a private collection shows only to
+  those who may see that collection.
 - **Settings** — the opening view, per organisation: a centre and zoom, one or
   more countries (the map fits the area covering them all, from GADM's extents),
   or a box typed in as west, south, east, north. The server turns countries into
@@ -77,7 +83,7 @@ GeoRiva's process and talks to it over public HTTP routes only.
   latest run alone. Its name ("Weather" by default) and whether the viewer opens
   on it (yes by default) are settings.
 
-Admin: *Forecast viewer → Quantities / Sources* (bindings inline on a source),
+Admin: *Forecast viewer → Quantities / Sources* (bindings and area sets inline on a source),
 and *Settings → Forecast viewer settings*.
 
 ## What the route returns
@@ -135,6 +141,14 @@ pressure variable's own render-config token, which its texture's `v=` opens with
 whose unit stops being a pressure after it was bound (a unit is core's to edit)
 drops the overlay for that source with a logged warning; the route still
 answers.
+
+`areas` is on a source's listing under one quantity, the one its area sets were
+made from, and absent where there are none to show:
+`[{"name": "24 h rain", "catalog": "…", "collection": "…", "variable": "…"}]`.
+Which areas a run has, the window each covers and where its GeoJSON is come from
+core's `/api/display/<catalog>/<collection>/?reference_time=`. **This needs
+GeoRiva core `main` at or after wmo-raf/georiva#1117**; on an older core a source's
+admin page fails, and so does the catalogue once a set exists.
 
 `weather` carries the layer's `label`, whether it `opens` the viewer, and its
 `sources` — the visible sources with a symbols model, in source order, each
