@@ -150,7 +150,8 @@ export interface RunShapes {
 export interface AreasSummary {
   direction: string;
   units?: string;
-  levels: { level: number; polygons: number; empty: boolean }[];
+  /** Mildest first; `color` and `name` (or "") are how its product shows the level now. */
+  levels: { level: number; polygons: number; empty: boolean; color: string; name: string }[];
 }
 
 /** `GET /api/runs/<catalog>/<collection>/` */

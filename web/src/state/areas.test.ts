@@ -24,9 +24,9 @@ const day = (n: number, areas: Partial<RunShapes["areas"]> = {}): RunShapes => (
     direction: "above",
     units: "mm",
     levels: [
-      { level: 10, polygons: 12, empty: false },
-      { level: 25, polygons: 1, empty: false },
-      { level: 50, polygons: 0, empty: true },
+      { level: 10, polygons: 12, empty: false, color: "#fde68a", name: "" },
+      { level: 25, polygons: 1, empty: false, color: "#fbbf24", name: "" },
+      { level: 50, polygons: 0, empty: true, color: "#123456", name: "Heavy rain" },
     ],
     ...areas,
   },
@@ -63,12 +63,12 @@ describe("the levels listed", () => {
     expect(levelsOf(RUN, RUN[0], [25])).toEqual([
       { level: 10, label: "≥ 10 mm", shade: "#fde68a", on: true, count: "12 areas" },
       { level: 25, label: "≥ 25 mm", shade: "#fbbf24", on: false, count: "1 area" },
-      { level: 50, label: "≥ 50 mm", shade: "#f97316", on: true, count: "none" },
+      { level: 50, label: "Heavy rain (≥ 50 mm)", shade: "#123456", on: true, count: "none" },
     ]);
   });
 
   it("stay listed at a step with no areas, with nothing counted", () => {
-    expect(levelsOf(RUN, null).map((l) => [l.label, l.count])).toEqual([["≥ 10 mm", ""], ["≥ 25 mm", ""], ["≥ 50 mm", ""]]);
+    expect(levelsOf(RUN, null).map((l) => [l.label, l.count])).toEqual([["≥ 10 mm", ""], ["≥ 25 mm", ""], ["Heavy rain (≥ 50 mm)", ""]]);
     expect(levelsOf([], null)).toEqual([]);
   });
 

@@ -27,7 +27,7 @@ const day = {
   time: "2026-09-03T00:00:00+00:00",
   window: ["2026-09-02T00:00:00Z", "2026-09-03T00:00:00Z"],
   url: "/api/display/models/wet/day-1/areas_geojson/",
-  areas: { direction: "above", units: "mm", levels: [{ level: 10, polygons: 3, empty: false }, { level: 25, polygons: 0, empty: true }] },
+  areas: { direction: "above", units: "mm", levels: [{ level: 10, polygons: 3, empty: false, color: "#fde68a", name: "" }, { level: 25, polygons: 0, empty: true, color: "#fbbf24", name: "" }] },
 };
 
 let shapes: object[];

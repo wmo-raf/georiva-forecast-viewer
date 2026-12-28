@@ -92,7 +92,7 @@ One document covers one window, a day say, and is shown at every step after the
 window's start up to its end. The raster under them may be a total since the run
 began while they are of their window alone, so the period is always written with
 them: in the panel, and in the key by the legend once the panel is closed. The
-colours are core's own, by the order of the levels. On or off, the set chosen and
+colour and name of each level are its product's, as core's listing gives them. On or off, the set chosen and
 the levels switched off are remembered. A run whose areas are not made yet is
 drawn without them, says so, and is asked again every minute.
 

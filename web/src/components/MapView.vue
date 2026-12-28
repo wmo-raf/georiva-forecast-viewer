@@ -102,7 +102,6 @@ import { serveWeatherIcons } from "../map/weatherIcons";
 import { openingOptions, resetMove } from "../map/openingView";
 import { attachMap } from "../map/zoom";
 import { usePointForecast, type Pick } from "../state/pointForecast";
-import { shadeAt } from "../state/areas";
 import { useViewer } from "../state/store";
 import { useLayout } from "../ui/layout";
 import { useSheet } from "../ui/sheet";
@@ -388,6 +387,10 @@ follow(viewer.pressureTextureUrl, pressure, () => viewer.pressureToDraw.value);
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
+/** A level's colour: its product's, which the document does not hold. */
+const shadeOf = (feature: GeoJSON.Feature) =>
+  viewer.areaLevels.value.find((l) => l.level === feature.properties?.level)?.shade ?? "#fbbf24";
+
 /** The areas on the map, each feature with its shade; empty when there are none. */
 const areas = shallowRef<GeoJSON.FeatureCollection>(EMPTY);
 const areasPending = ref(false);
@@ -424,7 +427,7 @@ watch(
       if (viewer.areasUrl.value !== next) return;
       areas.value = {
         ...loaded,
-        features: loaded.features.map((f, i) => ({ ...f, properties: { ...f.properties, shade: shadeAt(i) } })),
+        features: loaded.features.map((f) => ({ ...f, properties: { ...f.properties, shade: shadeOf(f) } })),
       };
       areasFrom = next;
       drawAreas();

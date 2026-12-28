@@ -79,15 +79,11 @@ export function mayStillCome(shapes: RunShapes[], time: string | null): boolean 
   return shapes.every((s) => Date.parse(s.time) < Date.parse(time));
 }
 
-/** The shades of core's own area maps (`shapes.js`), in the order the levels were written: change both together. */
-export const SHADES = ["#fde68a", "#fbbf24", "#f97316", "#dc2626", "#991b1b", "#4c0519"];
-
-export const shadeAt = (index: number) => SHADES[Math.min(index, SHADES.length - 1)];
-
 export interface AreaLevel {
   level: number;
-  /** `≥ 10 mm` */
+  /** `≥ 10 mm`, or `Heavy rain (≥ 50 mm)` for one its product names. */
   label: string;
+  /** The colour chosen on its product, as core's own maps draw it. */
   shade: string;
   on: boolean;
   /** `12 areas`, or `none`; blank while the step's own document is not known. */
@@ -109,10 +105,14 @@ export function levelsOf(shapes: RunShapes[], current: RunShapes | null, off: nu
   if (!described) return [];
   const sign = described.direction === "below" ? "≤" : "≥";
   const unit = shownUnit(described.units);
-  return described.levels.map((entry, index) => ({
+  const label = (level: number, name: string) => {
+    const value = `${sign} ${level} ${unit}`.trim();
+    return name ? `${name} (${value})` : value;
+  };
+  return described.levels.map((entry) => ({
     level: entry.level,
-    label: `${sign} ${entry.level} ${unit}`.trim(),
-    shade: shadeAt(index),
+    label: label(entry.level, entry.name),
+    shade: entry.color,
     on: !off.includes(entry.level),
     count: !current ? "" : entry.empty ? "none" : `${entry.polygons} ${entry.polygons === 1 ? "area" : "areas"}`,
   }));
