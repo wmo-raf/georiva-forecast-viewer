@@ -57,8 +57,8 @@ onBeforeUnmount(() => observer?.disconnect());
   <!-- The slot is always there, at the legend's height, so the picker and the
        toolbar standing on it never move: a skeleton while the description is
        on its way, empty when the quantity has nothing to show — and empty in
-       Weather, which has no colour scale. -->
-  <div v-if="viewer.weather.value" class="legend legend--none" aria-hidden="true"></div>
+       Weather, which has no colour scale, and while the layer is off the map. -->
+  <div v-if="viewer.weather.value || !viewer.layerDrawn.value" class="legend legend--none" aria-hidden="true"></div>
   <div v-else-if="bar" class="legend" :class="{ 'legend--unitless': !unit }">
     <span class="legend__unit" v-if="unit">{{ unit }}</span>
 

@@ -6,10 +6,14 @@
  *
  * Areas the model on screen has none of stay listed, disabled, with the reason:
  * another model has them, and the switch is kept for it.
+ *
+ * Areas can stand without the layer they were made from: it is taken out from
+ * under them here, and is back once they are off or another layer is picked.
  */
 import { computed } from "vue";
 import { setKey } from "../state/areas";
 import { useViewer } from "../state/store";
+import OpacityFader from "./OpacityFader.vue";
 
 const viewer = useViewer();
 
@@ -54,6 +58,15 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
         <span class="areas-swatch" :style="{ background: level.shade }" aria-hidden="true"></span>
         <span>{{ level.label }}</span>
         <span class="overlays__count">{{ level.count }}</span>
+      </label>
+      <OpacityFader label="Fill" :value="viewer.state.areas.fill" @change="viewer.setAreasFill" />
+      <label class="overlays__beneath">
+        <input
+          type="checkbox"
+          :checked="viewer.state.layerBeneath"
+          @change="viewer.setLayerBeneath(checked($event))"
+        />
+        <span>Show {{ viewer.quantity.value?.name }} beneath</span>
       </label>
     </template>
   </section>

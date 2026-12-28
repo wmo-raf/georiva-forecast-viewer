@@ -14,8 +14,10 @@
  * There is no zoom and no full screen: a phone is pinched, and Safari on
  * iPhone has no full screen to offer.
  *
- * It reports the panel's height, which changes with the way the phone is held, so the map's
- * credit and the notices can stand just above it.
+ * The areas' key, while there are areas, is a card of its own above the panel:
+ * the panel is only about time. It reports the height of both, which change
+ * with the way the phone is held, so the map's credit and the notices can stand
+ * just above them.
  */
 import { ChevronDown, Cog, House, Layers } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -37,7 +39,7 @@ import RunChips from "./RunChips.vue";
 import SettingsSections from "./SettingsSections.vue";
 
 defineProps<{ frameReady: boolean; warnings: string[] }>();
-const emit = defineEmits<{ height: [px: number] }>();
+const emit = defineEmits<{ height: [px: number]; keyHeight: [px: number] }>();
 
 const viewer = useViewer();
 const zoom = useZoom();
@@ -74,12 +76,20 @@ function closeLayers() {
 }
 
 const dock = ref<HTMLElement | null>(null);
+const key = ref<HTMLElement | null>(null);
+const KEY_GAP = 8;
 let observer: ResizeObserver | null = null;
 
 onMounted(() => {
-  if (!dock.value) return;
-  observer = new ResizeObserver(([entry]) => emit("height", Math.round(entry.borderBoxSize[0]?.blockSize ?? 0)));
-  observer.observe(dock.value);
+  observer = new ResizeObserver((entries) => {
+    for (const { target, borderBoxSize } of entries) {
+      const height = Math.round(borderBoxSize[0]?.blockSize ?? 0);
+      if (target === dock.value) emit("height", height);
+      else emit("keyHeight", height ? height + KEY_GAP : 0);
+    }
+  });
+  if (dock.value) observer.observe(dock.value);
+  if (key.value) observer.observe(key.value);
 });
 
 onBeforeUnmount(() => {
@@ -159,8 +169,8 @@ onBeforeUnmount(() => {
       <p v-for="message in warnings" :key="message">{{ message }}</p>
     </div>
     <LinkNotice />
-    <AreasKey v-if="legendShown" />
     <PhoneLegend v-if="legendShown" />
+    <div ref="key" class="phone__key"><AreasKey v-if="legendShown" /></div>
   </div>
 
   <footer ref="dock" class="phone__dock">

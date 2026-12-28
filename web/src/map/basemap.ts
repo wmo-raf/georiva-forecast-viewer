@@ -47,6 +47,7 @@
  * lines say where a border is, and only the second is a claim. See
  * `SHADOW_OPACITY` for what drawing it over a palette costs.
  */
+import { DEFAULT_AREAS } from "../state/areas";
 import type {
   ExpressionSpecification,
   FilterSpecification,
@@ -450,16 +451,16 @@ const shadow: LayerSpecification[] = [
 ];
 
 /**
- * Areas, over the data and under the borders and names. The raster beneath is
- * what is being read, so the fill only tints it and the outline does the work:
- * on a dark casing, since a pale level's own line is lost over a pale raster.
+ * Areas, over the data and under the borders and names. How full the fill is
+ * is the visitor's (`MapView.vue` sets it); the outline is always whole, on a
+ * dark casing, since a pale level's own line is lost over a pale raster.
  */
 const areas: LayerSpecification[] = [
   {
     id: AREAS_LAYER_IDS[0],
     type: "fill",
     source: AREAS_SOURCE_ID,
-    paint: { "fill-color": ["get", "shade"], "fill-opacity": 0.14, "fill-antialias": false },
+    paint: { "fill-color": ["get", "shade"], "fill-opacity": DEFAULT_AREAS.fill, "fill-antialias": false },
   },
   {
     id: AREAS_LAYER_IDS[1],

@@ -137,13 +137,60 @@ describe("the Overlays control", () => {
   });
 });
 
-describe("the key by the legend", () => {
+describe("the layer and its areas", () => {
+  const beneath = () => control.find<HTMLInputElement>(".overlays__beneath input");
+
+  it("fade apart, each remembered", async () => {
+    await turnOn();
+    expect(viewer.state.layerOpacity).toBe(0.85);
+    await control.find(".fader input").setValue("30");
+    expect(viewer.state.areas.fill).toBe(0.3);
+    expect(viewer.state.layerOpacity).toBe(0.85);
+
+    const layers = mount((await import("./LayerList.vue")).default);
+    await layers.find(".fader input").setValue("40");
+    expect(viewer.state.layerOpacity).toBe(0.4);
+    expect(JSON.parse(localStorage.getItem("georiva-forecast-viewer:layer-opacity")!)).toBe(0.4);
+    expect(JSON.parse(localStorage.getItem("georiva-forecast-viewer:areas")!).fill).toBe(0.3);
+  });
+
+  it("let the layer be taken out from under them, until they are off", async () => {
+    await turnOn();
+    await set(beneath(), false);
+    expect(viewer.layerDrawn.value).toBe(false);
+    await set(areasSwitch(), false);
+    expect(viewer.layerDrawn.value).toBe(true);
+    await set(areasSwitch(), true);
+    expect(viewer.layerDrawn.value).toBe(true);
+  });
+
+  it("bring the layer back for another quantity, or a model with no areas", async () => {
+    await turnOn();
+    await set(beneath(), false);
+    viewer.pickQuantity("t2m");
+    await vi.waitFor(() => expect(viewer.state.layerBeneath).toBe(true));
+    viewer.pickQuantity("rain");
+    viewer.setLayerBeneath(false);
+    viewer.pickSource("ifs");
+    await vi.waitFor(() => expect(viewer.state.layerBeneath).toBe(true));
+  });
+});
+
+describe("the key", () => {
   it("stands while areas are on and the panel is closed", async () => {
     await turnOn();
     expect(key.find(".areas-key").exists()).toBe(false);
     await control.find(".settings__close").trigger("click");
     expect(key.text()).toContain("wet");
-    expect(key.findAll("li").map((l) => l.text())).toEqual(["≥ 10 mm", "≥ 25 mm"]);
+    expect(key.find(".areas-key__levels").text()).toMatch(/^≥\s*10\s*25\s*mm$/);
+  });
+
+  it("opens the panel", async () => {
+    await turnOn();
+    await control.find(".settings__close").trigger("click");
+    await key.find(".areas-key").trigger("click");
+    expect(control.find("#overlays-panel").exists()).toBe(true);
+    expect(key.find(".areas-key").exists()).toBe(false);
   });
 
   it("says when the run's areas are not made yet", async () => {

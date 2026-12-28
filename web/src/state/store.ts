@@ -26,6 +26,7 @@ import {
   shapesAt,
   switchLevel,
 } from "./areas";
+import { loadLayerOpacity, sanitizeLayerOpacity, saveLayerOpacity } from "./layerOpacity";
 import { drawnParameter, type Frame } from "./drawn";
 import { selectQuantity, selectSource, sourceOf, type Selection } from "./selection";
 import { isStale, openingStep, playNext } from "./now";
@@ -92,6 +93,10 @@ interface State {
   pressure: PressureSettings;
   /** Areas: switched on or not, which set, and the levels off, from the Overlays control and remembered. */
   areas: AreasSettings;
+  /** How opaque the selected quantity is drawn, from the fader under the layers and remembered. */
+  layerOpacity: number;
+  /** The layer is drawn under the areas made from it. Never remembered, and on again without them. */
+  layerBeneath: boolean;
   /** The basemap each kind of layer shows, from the toolbar and remembered (`basemapChoice.ts`). */
   basemaps: BasemapChoice;
   /** Which clock valid times are shown on, from the settings panel and remembered (`timeSettings.ts`). */
@@ -137,6 +142,8 @@ const state = reactive<State>({
   wind: openedWind.shown,
   pressure: loadPressureSettings(),
   areas: loadAreasSettings(),
+  layerOpacity: loadLayerOpacity(),
+  layerBeneath: true,
   basemaps: loadBasemaps(),
   timeMode: loadTimeMode(),
   symbolsMatrix: null,
@@ -154,6 +161,11 @@ watch(
   () => state.areas,
   (settings) => saveAreasSettings(settings),
   { deep: true },
+);
+
+watch(
+  () => state.layerOpacity,
+  (opacity) => saveLayerOpacity(opacity),
 );
 
 watch(
@@ -515,6 +527,14 @@ const areasOverlay = computed(() =>
 /** How many overlays are on the map: the control's badge. */
 const overlaysOn = computed(() => (areasOverlay.value?.on && !areasOverlay.value.unavailable ? 1 : 0));
 
+/** Whether the layer is drawn: always, unless it was taken out from under its areas. */
+const layerDrawn = computed(() => state.layerBeneath || overlaysOn.value === 0);
+
+// Without the areas, or over another quantity, a map with no layer is nothing anyone asked for.
+watch([overlaysOn, () => state.selection?.quantity], ([on], [, quantityBefore]) => {
+  if (!on || state.selection?.quantity !== quantityBefore) state.layerBeneath = true;
+});
+
 /** Which areas the run on screen has, once asked; null until then. */
 const runAreas = shallowRef<RunShapes[] | null>(null);
 const areasFailed = ref(false);
@@ -575,6 +595,18 @@ const areasNote = computed(() => {
 
 function setAreasOn(on: boolean) {
   state.areas.on = on;
+}
+
+function setAreasFill(fill: number) {
+  state.areas.fill = fill;
+}
+
+function setLayerOpacity(opacity: number) {
+  state.layerOpacity = sanitizeLayerOpacity(opacity);
+}
+
+function setLayerBeneath(on: boolean) {
+  state.layerBeneath = on;
 }
 
 function pickAreaSet(key: string) {
@@ -889,6 +921,10 @@ export function useViewer() {
     areasPeriod,
     areasNote,
     setAreasOn,
+    setAreasFill,
+    layerDrawn,
+    setLayerOpacity,
+    setLayerBeneath,
     pickAreaSet,
     setAreaLevel,
     weather,

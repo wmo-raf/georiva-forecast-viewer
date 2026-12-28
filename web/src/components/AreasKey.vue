@@ -1,11 +1,15 @@
 <script setup lang="ts">
 /**
- * What the outlines on the map are, by the legend, while areas are on and the
- * panel that says so is closed: their name, what they cover, and each level
- * drawn. It says too when this run or step has none, as nothing else would.
+ * What the areas on the map are, in a card of its own while they are on and
+ * the panel that says so is closed: their name, what they cover, and each level
+ * drawn, by its value alone. The names of the levels are in the panel, which
+ * pressing the card opens. It says too when this run or step has no areas, as
+ * nothing else would.
  *
  * The period is part of it: the raster beneath is often a total since the run
  * began, and an area is of its own window alone.
+ *
+ * Under the Overlays control on a desktop; just above the time panel on a phone.
  */
 import { computed } from "vue";
 import { useViewer } from "../state/store";
@@ -24,14 +28,18 @@ const shown = computed(
 </script>
 
 <template>
-  <div v-if="shown" class="areas-key" role="group" aria-label="Areas on the map">
-    <div class="areas-key__title">{{ viewer.areaSet.value?.name }}</div>
-    <div v-if="viewer.areasNote.value" class="areas-key__period">{{ viewer.areasNote.value }}</div>
-    <div v-else class="areas-key__period">{{ viewer.areasPeriod.value }}</div>
-    <ul v-if="levels.length" class="areas-key__levels">
-      <li v-for="level in levels" :key="level.level">
-        <span class="areas-swatch" :style="{ background: level.shade }" aria-hidden="true"></span>{{ level.label }}
-      </li>
-    </ul>
-  </div>
+  <button v-if="shown" type="button" class="areas-key" title="Open overlays" @click="sheet.toggle('overlays')">
+    <span class="areas-key__what">
+      <span class="areas-key__title">{{ viewer.areaSet.value?.name }}</span>
+      {{ " " }}
+      <span class="areas-key__period">{{ viewer.areasNote.value ?? viewer.areasPeriod.value }}</span>
+    </span>
+    <span v-if="levels.length" class="areas-key__levels">
+      <span class="areas-key__measure">{{ levels[0].sign }}</span>
+      <span v-for="level in levels" :key="level.level" class="areas-key__level">
+        <span class="areas-swatch" :style="{ background: level.shade }" aria-hidden="true"></span>{{ level.level }}
+      </span>
+      <span v-if="levels[0].unit" class="areas-key__measure">{{ levels[0].unit }}</span>
+    </span>
+  </button>
 </template>
