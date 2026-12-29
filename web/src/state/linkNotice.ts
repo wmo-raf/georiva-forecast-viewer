@@ -24,6 +24,45 @@ export interface Missed {
   /** `at` is the moment shown in the run shown, when the time asked for is not itself missed. */
   run?: Swap & { at?: string | null };
   time?: Swap;
+  comparison?: MissedComparison;
+}
+
+/** What a link to a comparison asked for and did not get (`compareStore.ts`). */
+export interface MissedComparison {
+  /** It could not be a comparison at all: a phone, or too few of its models here. `shown` is the one model. */
+  single?: { why: "phone" | "models"; shown: string };
+  /** Models left out, as the link named them. */
+  left?: string[];
+  /** Runs opened in another's place. */
+  runs?: (Swap & { model: string })[];
+  time?: Swap;
+}
+
+function comparisonSentences({ single, left, runs, time }: MissedComparison, zone: string): string[] {
+  if (single) {
+    const why =
+      single.why === "phone"
+        ? "Models can be compared on a larger screen only."
+        : "Fewer than two of the models in this link can be shown here.";
+    return [`${why} Showing ${single.shown}.`];
+  }
+  const sentences: string[] = [];
+  if (left?.length) {
+    const names = left.map((name) => `“${name}”`).join(", ");
+    sentences.push(`${names} ${left.length > 1 ? "are" : "is"} not available here, and left out.`);
+  }
+  for (const run of runs ?? []) {
+    sentences.push(
+      `The ${formatRun(run.asked)} run of ${run.model} is no longer available. Showing ${formatRun(run.shown)}.`,
+    );
+  }
+  if (time) {
+    sentences.push(
+      `These models have no ${stepLabel(time.asked, zone)} in common. ` +
+        `Showing the nearest time, ${stepLabel(time.shown, zone)}.`,
+    );
+  }
+  return sentences;
 }
 
 /** The notice for `missed`, with times in `zone`; null when nothing was missed. */
@@ -47,5 +86,6 @@ export function noticeText(missed: Missed, zone: string): string | null {
         `Showing the nearest time, ${stepLabel(missed.time.shown, zone)}.`,
     );
   }
+  if (missed.comparison) sentences.push(...comparisonSentences(missed.comparison, zone));
   return sentences.length ? sentences.join(" ") : null;
 }

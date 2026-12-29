@@ -190,6 +190,7 @@ def describe_quantities(request, settings):
                 "kind": quantity.kind,
                 "icon": quantity.icon,
                 "decimals": quantity.decimals,
+                "total_since_run_start": quantity.total_since_run_start,
                 "sources": [],
             },
         )

@@ -51,6 +51,7 @@ import {
   type DeepLink,
   linkedMoment,
   linkedSelection,
+  NO_LINK,
   pageDeepLink,
   selectionMissed,
   weatherMissed,
@@ -105,6 +106,8 @@ interface State {
   symbolsMatrix: PlacesMatrix | null;
   symbolsLoading: boolean;
   symbolsFailed: boolean;
+  /** Models are being compared (`compareStore.ts`): the address is the comparison's to write. */
+  comparing: boolean;
   /** What the address asked for that the viewer could not open as asked, until the notice is dismissed (#958). */
   linkMissed: Missed | null;
 }
@@ -149,6 +152,7 @@ const state = reactive<State>({
   symbolsMatrix: null,
   symbolsLoading: false,
   symbolsFailed: false,
+  comparing: false,
   linkMissed: null,
 });
 
@@ -335,9 +339,9 @@ const moment = computed(() =>
  * gives way to the view they got.
  */
 watch(
-  () => [state.selection, !!windToDraw.value, moment.value] as const,
-  ([selection, wind, onScreen]) => {
-    if (selection) writePageDeepLink({ ...selection, wind, ...onScreen });
+  () => [state.selection, !!windToDraw.value, moment.value, state.comparing] as const,
+  ([selection, wind, onScreen, comparing]) => {
+    if (selection && !comparing) writePageDeepLink({ ...selection, wind, ...onScreen });
   },
 );
 
@@ -739,6 +743,11 @@ function noteMissed(parts: Missed) {
   if (Object.keys(parts).length) state.linkMissed = { ...state.linkMissed, ...parts };
 }
 
+/** The notice says `parts` and nothing else: a comparison's link is answered as one. */
+function replaceMissed(parts: Missed) {
+  state.linkMissed = Object.keys(parts).length ? parts : null;
+}
+
 /** A Weather link's run and time are checked against the symbols' once they are in. */
 function noteWeatherMissed() {
   const stop = watch(
@@ -870,6 +879,33 @@ function pickRun(referenceTime: string) {
   }
 }
 
+/**
+ * One model at one moment, as a comparison leaves it: its run and time where
+ * the viewer has them already, else once they are loaded, as a link's are.
+ */
+function openMoment(selection: Selection, reference: string | null, at: string | null) {
+  const next = scalarView.value ? sourceOf(scalarView.value, selection) : undefined;
+  if (!next?.variable) return;
+  carried = null;
+  openWeatherAtNow = false;
+  const held =
+    state.timelineFor === layerKey(next) && state.edrFor === keyOf(next)
+      ? state.timeline?.runs.find((r) => r.reference_time === reference)
+      : undefined;
+  if (state.timeline && held) {
+    state.timeline.selected = held.reference_time;
+    state.step = at ? nearestStep(held.valid_times, at) : openingStep(held.valid_times, new Date());
+    state.selection = selection;
+    return;
+  }
+  // Runs are asked for again: the comparison may have opened one published since.
+  runsModel = null;
+  state.timelineFor = null;
+  linkedTime = { ...NO_LINK, run: reference, time: at };
+  if (next === source.value) void loadLayer(next, next.variable, null);
+  else state.selection = selection;
+}
+
 /** Playback's next step: on through the run, and from its end back to now (`playNext`). */
 function advance() {
   state.step = playNext(times.value, state.step, new Date());
@@ -933,6 +969,9 @@ export function useViewer() {
     zone,
     linkNotice,
     dismissLinkNotice,
+    noteMissed,
+    replaceMissed,
+    openMoment,
     runChoices,
     selectedRun,
     symbolsModel,

@@ -65,13 +65,9 @@
  */
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 // MapLibre 6 is ESM-only and has no default export, so the namespace import.
-// `setWorkerUrl` is the one-time call every bundler needs: the ESM build loads
-// its worker from a real URL, which `import.meta.url` cannot resolve inside
-// Vite's module graph.
 import * as maplibregl from "maplibre-gl";
-import { setWorkerUrl, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import { type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 import { ContourLayer, HighLowLayer, ImageInterpolation, ImageType, ParticleLayer, RasterLayer } from "weatherlayers-gl";
 import { loadShapes } from "../api/client";
@@ -86,28 +82,26 @@ import {
   PLACES_SOURCE_ID,
   WEATHER_SYMBOLS_LAYER_ID,
   WEATHER_SYMBOLS_SOURCE_ID,
-  restyle,
   viewerBasemap,
 } from "../map/basemap";
 import { highLowRadiusKm, pressureLabel, pressureSmoothing } from "../map/highlow";
 import { isobarPalette } from "../map/isobars";
 import { particleCount, type Bounds } from "../map/particles";
-import { placesWithValues, VALUED_CLASSES } from "../map/places";
+import { placesWithValues } from "../map/places";
 import { hovers, readout } from "../map/readout";
 import { readScalar } from "../map/sample";
+import { applyBasemap, VALUED_PLACES } from "../map/live";
 import { spokenFor } from "../map/symbols";
 import { loadTexture, type Texture } from "../map/texture";
 import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, panIntoView, type Extent } from "../map/framing";
 import { serveWeatherIcons } from "../map/weatherIcons";
 import { openingOptions, resetMove } from "../map/openingView";
-import { attachMap } from "../map/zoom";
+import { attachMap, keepView, keptView, viewOf } from "../map/zoom";
 import { usePointForecast, type Pick } from "../state/pointForecast";
 import { useViewer } from "../state/store";
 import { useLayout } from "../ui/layout";
 import { useSheet } from "../ui/sheet";
 import PointPopup from "./PointPopup.vue";
-
-setWorkerUrl(workerUrl);
 
 const LAYER_ID = "forecast-raster";
 const WIND_LAYER_ID = "forecast-wind";
@@ -619,9 +613,6 @@ watch(layout, () => {
   void keepPopupClear();
 });
 
-/** The place classes the label layers draw, as a filter on the basemap's own tiles. */
-const VALUED_PLACES = ["match", ["get", "class"], VALUED_CLASSES, true, false] as FilterSpecification;
-
 /**
  * The value of the scalar on screen at a place, or null where it has none —
  * and no reader at all while the frame on screen is not the selected source's
@@ -721,35 +712,7 @@ watch([viewer.symbolsToDraw, viewer.weather], () => {
   refreshPlaces();
 });
 
-/**
- * Recolour the live map for another basemap (`restyle`): the same changes the
- * style was built with, so nothing — deck's layers, the names' data, the
- * symbols — is rebuilt. A layer the style lacks (the shadow, when off) is skipped.
- */
-function applyBasemap() {
-  if (!map) return;
-  for (const change of restyle(viewer.basemap.value)) {
-    if (!map.getLayer(change.layer)) continue;
-    if ("filter" in change) map.setFilter(change.layer, change.filter);
-    else if ("paint" in change) {
-      map.setPaintProperty(
-        change.layer,
-        change.paint as Parameters<typeof map.setPaintProperty>[1],
-        change.value as Parameters<typeof map.setPaintProperty>[2],
-      );
-    } else {
-      // An unset layout property is its default; for visibility, that is shown.
-      const value = change.value ?? (change.layout === "visibility" ? "visible" : undefined);
-      map.setLayoutProperty(
-        change.layer,
-        change.layout as Parameters<typeof map.setLayoutProperty>[1],
-        value as Parameters<typeof map.setLayoutProperty>[2],
-      );
-    }
-  }
-}
-
-watch(viewer.basemap, applyBasemap);
+watch(viewer.basemap, (name) => map && applyBasemap(map, name));
 
 /**
  * Framing a switch (`map/framing.ts`): a request when the store counts one, a
@@ -846,7 +809,8 @@ onMounted(() => {
     // the server it came from has the tiles; the catalogue answers both as one.
     style: viewerBasemap({ shoreShadow: props.config.shore_shadow, basemap: viewer.basemap.value }),
     // At once: a box is fitted clear of the chrome as the page is laid out now.
-    ...openingOptions(props.config.default_view, chromePadding()),
+    // Coming back from a comparison, where its maps were looking.
+    ...(keptView() ?? openingOptions(props.config.default_view, chromePadding())),
     attributionControl: { compact: true },
   });
   startCreditClosed(container.value);
@@ -909,6 +873,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   creditWatch?.disconnect();
+  if (map) keepView(viewOf(map));
   attachMap(null);
   raster.shows.value = null;
   pin?.remove();

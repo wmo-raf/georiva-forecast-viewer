@@ -43,37 +43,43 @@ import {
 } from "../state/daystrip";
 import { nowFractions } from "../state/now";
 import { useViewer } from "../state/store";
+import { type TimeBar, viewerTimeBar } from "../state/timeBar";
 import { useLayout } from "../ui/layout";
 import RunPicker from "./RunPicker.vue";
 
 const viewer = useViewer();
 const { phone } = useLayout();
-const props = defineProps<{ frameReady: boolean }>();
+const props = defineProps<{
+  frameReady: boolean;
+  /** The steps to show, when they are not the single view's: a comparison's, which chooses its runs elsewhere. */
+  bar?: TimeBar;
+}>();
+const bar = props.bar ?? viewerTimeBar();
 
-const cells = computed(() => dayCells(viewer.times.value, viewer.zone.value));
-const current = computed(() => cellOf(cells.value, viewer.state.step));
+const cells = computed(() => dayCells(bar.times.value, viewer.zone.value));
+const current = computed(() => cellOf(cells.value, bar.step.value));
 
 /** The playhead's position across the whole run, 0 to 1. */
 const playhead = computed(() => {
   const cell = current.value;
   if (!cell || cells.value.length === 0) return 0;
   const index = cells.value.indexOf(cell);
-  return (index + progressWithin(viewer.times.value, viewer.state.step, viewer.zone.value)) / cells.value.length;
+  return (index + progressWithin(bar.times.value, bar.step.value, viewer.zone.value)) / cells.value.length;
 });
 
 /** Where the past ends and now stands across the run, 0 to 1. */
 const clock = computed(() => nowFractions(cells.value, viewer.now.value, viewer.zone.value));
 
 /** Named in one place, `state/daystrip.ts`, so every label of a step matches. */
-const label = computed(() => (viewer.time.value ? stepLabel(viewer.time.value, viewer.zone.value) : ""));
+const label = computed(() => (bar.time.value ? stepLabel(bar.time.value, viewer.zone.value) : ""));
 
 /** The same, in two lines, for a phone. */
-const parts = computed(() => (viewer.time.value ? stepParts(viewer.time.value, viewer.zone.value) : null));
+const parts = computed(() => (bar.time.value ? stepParts(bar.time.value, viewer.zone.value) : null));
 
 // ---- prev / next ----
 
-const atFirst = computed(() => viewer.state.step <= 0);
-const atLast = computed(() => viewer.state.step >= viewer.times.value.length - 1);
+const atFirst = computed(() => bar.step.value <= 0);
+const atLast = computed(() => bar.step.value >= bar.times.value.length - 1);
 
 /**
  * One step either way, held at the ends rather than wrapping as playback
@@ -82,8 +88,8 @@ const atLast = computed(() => viewer.state.step >= viewer.times.value.length - 1
  * overwrite the step it set.
  */
 function nudge(delta: number) {
-  viewer.setPlaying(false);
-  viewer.setStep(viewer.state.step + delta);
+  bar.setPlaying(false);
+  bar.setStep(bar.step.value + delta);
 }
 
 // ---- the days, and the window onto them ----
@@ -160,7 +166,7 @@ function follow(smooth: boolean) {
   el.scrollTo({ left: target, behavior: smooth && !reducedMotion ? "smooth" : "auto" });
 }
 
-watch(() => viewer.state.step, () => follow(true));
+watch(() => bar.step.value, () => follow(true));
 // A new run, or a resize that changes how much fits: snap, don't glide.
 watch([cells, viewportWidth, trackWidth], () => follow(false), { flush: "post" });
 
@@ -186,7 +192,7 @@ function onWheel(event: WheelEvent) {
 function pickInCell(cellIndex: number, event: MouseEvent) {
   const target = event.currentTarget as HTMLElement;
   const fraction = (event.clientX - target.getBoundingClientRect().left) / target.offsetWidth;
-  viewer.setStep(nearestStepInCell(viewer.times.value, cells.value[cellIndex], fraction, viewer.zone.value));
+  bar.setStep(nearestStepInCell(bar.times.value, cells.value[cellIndex], fraction, viewer.zone.value));
 }
 
 // ---- scrubbing ----
@@ -203,7 +209,7 @@ function fractionAt(clientX: number): number {
 }
 
 function scrubTo(clientX: number) {
-  viewer.setStep(stepAtFraction(viewer.times.value, cells.value, fractionAt(clientX), viewer.zone.value));
+  bar.setStep(stepAtFraction(bar.times.value, cells.value, fractionAt(clientX), viewer.zone.value));
 }
 
 function onMove(event: PointerEvent) {
@@ -247,7 +253,7 @@ function startDrag(clientX: number) {
   pointerX = clientX;
   // Playback would overwrite every step the hand sets, so it stops — and
   // stays stopped, so the play button tells the truth once the hand is off.
-  viewer.setPlaying(false);
+  bar.setPlaying(false);
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", endDrag);
   window.addEventListener("pointercancel", endDrag);
@@ -291,12 +297,12 @@ function scheduleNext() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    if (viewer.state.playing && props.frameReady) viewer.advance();
+    if (bar.playing.value && props.frameReady) bar.advance();
   }, FRAME_MS);
 }
 
 watch(
-  () => [viewer.state.playing, props.frameReady, viewer.state.step] as const,
+  () => [bar.playing.value, props.frameReady, bar.step.value] as const,
   ([playing, ready]) => {
     if (playing && ready) scheduleNext();
     else if (timer) {
@@ -316,8 +322,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="strip" v-if="cells.length">
-    <RunPicker v-if="!phone" />
+  <div class="strip" :class="{ 'strip--lanes': $slots.lanes }" v-if="cells.length">
+    <RunPicker v-if="!phone && !props.bar" />
     <!-- The controls and the days travel together: when the run pill can no
          longer share a line with them, this pair wraps below it rather than
          the days being squeezed to nothing. -->
@@ -335,10 +341,10 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="strip__play"
-          :aria-label="viewer.state.playing ? 'Pause' : 'Play'"
-          @click="viewer.setPlaying(!viewer.state.playing)"
+          :aria-label="bar.playing.value ? 'Pause' : 'Play'"
+          @click="bar.setPlaying(!bar.playing.value)"
         >
-          <Pause v-if="viewer.state.playing" :size="14" aria-hidden="true" />
+          <Pause v-if="bar.playing.value" :size="14" aria-hidden="true" />
           <Play v-else :size="14" aria-hidden="true" />
         </button>
         <button
@@ -408,6 +414,10 @@ onBeforeUnmount(() => {
               ></div>
             </div>
           </div>
+          <!-- Under the days and on their axis, scrolling with them. -->
+          <div v-if="$slots.lanes" class="strip__lanes" :style="{ '--fv-cells': cells.length }">
+            <slot name="lanes" :cells="cells"></slot>
+          </div>
         </div>
       </div>
     </div>
@@ -421,14 +431,14 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="strip__toggle"
-          :class="{ 'strip__toggle--playing': viewer.state.playing }"
-          :aria-label="viewer.state.playing ? 'Pause' : 'Play'"
-          @click="viewer.setPlaying(!viewer.state.playing)"
+          :class="{ 'strip__toggle--playing': bar.playing.value }"
+          :aria-label="bar.playing.value ? 'Pause' : 'Play'"
+          @click="bar.setPlaying(!bar.playing.value)"
         >
-          <Pause v-if="viewer.state.playing" :size="20" fill="currentColor" aria-hidden="true" />
+          <Pause v-if="bar.playing.value" :size="20" fill="currentColor" aria-hidden="true" />
           <Play v-else :size="20" fill="currentColor" aria-hidden="true" />
         </button>
-        <div class="strip__step" :aria-live="dragging || viewer.state.playing ? 'off' : 'polite'">
+        <div class="strip__step" :aria-live="dragging || bar.playing.value ? 'off' : 'polite'">
           <span class="strip__when">{{ parts?.when }}</span>
           <span class="strip__zone">{{ parts?.zone }}</span>
         </div>
@@ -440,15 +450,15 @@ onBeforeUnmount(() => {
   </div>
   <!-- Only once this source's own timeline is in: during a switch the last
        source's timeline is still held, and its emptiness is not this one's. -->
-  <div class="strip strip--empty" v-else-if="viewer.timelineCurrent.value">No complete run yet for this model.</div>
+  <div class="strip strip--empty" v-else-if="bar.current.value">{{ props.bar ? "No times to show." : "No complete run yet for this model." }}</div>
   <!-- Loading, or a load that failed: the strip at its final size, so neither
        it nor the corner beside it moves when the runs land. -->
   <div class="strip" v-else aria-hidden="true">
-    <div v-if="!phone" class="runpick">
+    <div v-if="!phone && !props.bar" class="runpick">
       <div class="run">
         <span class="run__eyebrow">Run</span>
         <span class="run__value">
-          <span class="skel skel--line run__skel" :class="{ 'skel--still': viewer.stalled.value }"></span>
+          <span class="skel skel--line run__skel" :class="{ 'skel--still': bar.stalled.value }"></span>
         </span>
       </div>
     </div>
@@ -465,7 +475,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="strip__days">
-        <span class="skel skel--fill" :class="{ 'skel--still': viewer.stalled.value }"></span>
+        <span class="skel skel--fill" :class="{ 'skel--still': bar.stalled.value }"></span>
       </div>
     </div>
     <div v-if="phone" class="strip__times">
@@ -477,7 +487,7 @@ onBeforeUnmount(() => {
           <Play :size="20" fill="currentColor" aria-hidden="true" />
         </button>
         <div class="strip__step">
-          <span class="skel skel--line run__skel" :class="{ 'skel--still': viewer.stalled.value }"></span>
+          <span class="skel skel--line run__skel" :class="{ 'skel--still': bar.stalled.value }"></span>
         </div>
       </div>
       <button type="button" class="strip__nudge" disabled tabindex="-1">

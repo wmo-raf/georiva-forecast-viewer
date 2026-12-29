@@ -84,6 +84,20 @@ class QuantityAdminTests(TestCase):
             self.fail(f"form did not save: {response.context['form'].errors}")
         self.assertEqual(Quantity.objects.get(slug="t2m").organisation.slug, "test-org")
 
+    def test_a_quantity_can_be_marked_a_total_since_the_run_start(self):
+        self.client.post(
+            reverse(f"{QUANTITY}:add"),
+            {
+                "slug": "tp",
+                "name": "Rainfall",
+                "kind": "scalar",
+                "decimals": "1",
+                "order": "0",
+                "total_since_run_start": "on",
+            },
+        )
+        self.assertTrue(Quantity.objects.get(slug="tp").total_since_run_start)
+
     def test_the_form_offers_no_organisation_choice(self):
         response = self.client.get(reverse(f"{QUANTITY}:add"))
         self.assertEqual(response.status_code, 200)

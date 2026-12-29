@@ -28,6 +28,9 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useZoom } from "../map/zoom";
 import SettingsSections from "./SettingsSections.vue";
 
+/** `down`: the toolbar is at the top of the page, and its panel opens below it. */
+const props = defineProps<{ down?: boolean }>();
+
 const zoom = useZoom();
 const root = ref<HTMLElement | null>(null);
 const cog = ref<HTMLButtonElement | null>(null);
@@ -42,7 +45,9 @@ const maxHeight = ref<number | null>(null);
 const PANEL_MARGIN = 8 + 12;
 
 function measureRoom() {
-  if (root.value) maxHeight.value = Math.max(160, root.value.getBoundingClientRect().top - PANEL_MARGIN);
+  if (!root.value) return;
+  const { top, bottom } = root.value.getBoundingClientRect();
+  maxHeight.value = Math.max(160, (props.down ? window.innerHeight - bottom : top) - PANEL_MARGIN);
 }
 
 /** Close from inside the panel — its close button or Escape — and hand focus back to the cog. */
@@ -100,7 +105,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="tools" @keydown.escape="closeToCog">
+  <div ref="root" class="tools" :class="{ 'tools--down': down }" @keydown.escape="closeToCog">
     <div
       v-if="open"
       id="settings-panel"

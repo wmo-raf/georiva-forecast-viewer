@@ -14,7 +14,7 @@ GET /api/forecast-viewer/     # the quantities and sources this caller may see, 
 ```
 georiva-forecast-viewer/
 ├── pyproject.toml
-├── docs/                          # notes on checks that need a running stack
+├── docs/                          # comparison mode, and notes on checks that need a running stack
 ├── tools/                         # one-off renderers, run by hand; output is never committed
 ├── src/georiva_forecast_viewer/   # the plugin: models, admin, the catalogue route
 │   ├── shore_shadow.py            # …and the basemap's tile renderer, with
@@ -36,7 +36,9 @@ GeoRiva's process and talks to it over public HTTP routes only.
 
 - **Quantity** — the shared thing a user picks: "2 m temperature", "10 m wind".
   Scalar (one variable) or vector (a u/v pair), with an icon from the curated
-  set in `icons.json`. Per organisation.
+  set in `icons.json`. Per organisation. Tick **Total since run start** when its
+  values add up from the start of each run, as rainfall often does: models are
+  then compared from one start time ([`docs/comparison-mode.md`](docs/comparison-mode.md)).
 - **Source** — one model the viewer can show: one collection, with a name, a
   short descriptor ("9 km") and an order. Owned through its collection.
   Optionally a **weather symbols model**: the slug of a `georiva-publisher-forti`
@@ -105,6 +107,9 @@ and *Settings → Forecast viewer settings*.
   ]
 }
 ```
+
+Each quantity also has `total_since_run_start`, true when the operator says its
+values add up from the start of each run.
 
 A source on a collection the caller may not see is absent, not forbidden
 (core's ADR 0014): `public` for anyone, `private` for members of the

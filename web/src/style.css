@@ -3020,3 +3020,598 @@ button {
   padding-right: var(--fv-right);
   border-top: 0;
 }
+
+/* ---- comparison mode ---- */
+
+/* The way in, beside the model picker, at its height. */
+.corner__models {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.compare-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  background: var(--fv-panel);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.compare-button:hover {
+  background: var(--fv-panel-solid);
+}
+
+.compare-button:focus-visible,
+.cmp button:focus-visible {
+  outline: 2px solid var(--fv-accent);
+  outline-offset: -2px;
+}
+
+/* The frame: the bar, the maps, the time. Docked, so no control covers a map. */
+.cmp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0b1018;
+}
+
+.cmp__bar {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.cmp__pill,
+.cmp__layouts {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  box-sizing: border-box;
+  background: var(--fv-panel-solid);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cmp__pill {
+  gap: 7px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.cmp__pill:hover {
+  background: #1b2536;
+}
+
+.cmp__layouts {
+  padding: 2px;
+}
+
+.cmp__layout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cmp__layout--selected {
+  background: rgba(47, 182, 201, 0.3);
+}
+
+.cmp__quiet {
+  color: var(--fv-muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* The legend gives way first: it reads at half its width. */
+.cmp__legend {
+  flex: 0 1 var(--fv-corner-w);
+  min-width: 170px;
+  margin-left: auto;
+}
+
+.cmp .tools {
+  flex: none;
+}
+
+.cmp__hint {
+  margin: 2px 10px 8px;
+  max-width: 230px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fv-muted);
+}
+
+.cmp__warning {
+  margin: 0 12px 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(242, 178, 51, 0.16);
+  color: #f7cf80;
+  font-size: 13px;
+}
+
+/* A panel under its button. */
+.drop {
+  position: relative;
+  flex: none;
+}
+
+.drop__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 8;
+  min-width: 270px;
+  box-sizing: border-box;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--fv-panel-solid);
+  border: 1px solid var(--fv-border);
+  border-radius: var(--fv-radius);
+  box-shadow: var(--fv-shadow);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.drop__panel--left {
+  left: 0;
+}
+
+.drop__panel--right {
+  right: 0;
+}
+
+.drop__panel .rail__item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tools--down .dropup {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.tools--down .tools__caret {
+  transform: rotate(180deg);
+}
+
+.tools--down .tools__caret--open {
+  transform: none;
+}
+
+/* The maps, one list placed three ways. */
+.cmp__maps {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.cmp__maps--grid {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+}
+
+.cmp__maps--columns {
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.cmp__maps--lead {
+  grid-template: repeat(var(--fv-beside), minmax(0, 1fr)) / minmax(0, 2.4fr) minmax(0, 1fr);
+}
+
+.cmp__maps--lead > :first-child {
+  grid-row: 1 / -1;
+}
+
+.cmp__cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  border: 1px solid var(--fv-border);
+  border-radius: 8px;
+}
+
+/* A strip's menu hangs over the maps under and beside it. */
+.cmp__cell:has(.drop--open) {
+  z-index: 5;
+}
+
+.cmp-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 4px 0 2px;
+  background: var(--fv-panel-solid);
+  border-bottom: 1px solid var(--fv-border);
+  border-radius: 7px 7px 0 0;
+}
+
+/* What a map is dragged by, to change places with another. The finger is the
+   drag's, not the page's. */
+.cmp-strip--movable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.cmp-strip__grip {
+  flex: none;
+  display: grid;
+  margin: 0 -6px 0 4px;
+  color: var(--fv-muted);
+}
+
+/* A map's own cursor is more specific than this. */
+.cmp--dragging,
+.cmp--dragging * {
+  cursor: grabbing !important;
+}
+
+/* A map in the way of the one held slides aside. */
+.cmp--dragging .cmp__cell {
+  transition: translate 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* In the hand: over everything, lifted and a little askew, and see-through
+   enough to tell what is under it. It keeps up with the pointer exactly. */
+.cmp--dragging .cmp__cell--held {
+  z-index: 10;
+  rotate: 1deg;
+  scale: 1.01;
+  opacity: 0.9;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  transition:
+    rotate 150ms ease,
+    scale 150ms ease,
+    opacity 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.cmp__cell--landing {
+  z-index: 10;
+}
+
+/* The empty place, under the maps. */
+.cmp__hole {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px dashed rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmp--dragging .cmp__cell,
+  .cmp--dragging .cmp__cell--held {
+    rotate: none;
+    scale: none;
+    transition: none;
+  }
+}
+
+.cmp-strip .drop {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.cmp-strip__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cmp-strip__toggle:hover,
+.cmp-strip__remove:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.cmp-strip__name {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+.cmp-strip__run {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fv-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cmp-strip__toggle .model__chevron {
+  flex: none;
+}
+
+.cmp-strip__chevron--open {
+  transform: rotate(180deg);
+}
+
+.cmp-strip__reference {
+  color: #7fd8e5;
+}
+
+.cmp-strip__tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(47, 182, 201, 0.2);
+  color: #7fd8e5;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cmp-strip__remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fv-muted);
+  cursor: pointer;
+}
+
+.cmp-map {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0 0 7px 7px;
+}
+
+.cmp-map__mark {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.cmp-map__tip {
+  font-size: 13px;
+  translate: -50% calc(-100% - 13px);
+}
+
+.cmp-map__tip--below {
+  translate: -50% 13px;
+}
+
+/* No arrow: held off an edge, the tip is not over the mark. */
+.cmp-map__tip::after {
+  content: none;
+}
+
+.cmp-map__difference {
+  margin-left: 4px;
+  font-weight: 600;
+  color: var(--fv-muted);
+}
+
+.cmp-map__difference--1 {
+  color: #ffb38a;
+}
+
+.cmp-map__difference---1 {
+  color: #8fc7ff;
+}
+
+/* Clear of the map's credit, in the corner to its right. */
+.cmp-map__note {
+  position: absolute;
+  right: 44px;
+  bottom: 10px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: #f2b233;
+  color: #1a1200;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Over the basemap, which still pans and zooms with the others under it. */
+.cmp-map__message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  background: rgba(11, 16, 24, 0.72);
+  text-align: center;
+  font-size: 13px;
+  color: #c3ccd8;
+  pointer-events: none;
+}
+
+.cmp-map__message strong {
+  font-size: 15px;
+  color: var(--fv-fg);
+}
+
+.cmp-map__message button {
+  margin-top: 6px;
+  pointer-events: auto;
+}
+
+.drop--tile {
+  display: grid;
+  min-height: 0;
+}
+
+.drop--tile .drop__panel {
+  top: calc(50% + 20px);
+  left: calc(50% - 135px);
+}
+
+.cmp__tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: transparent;
+  color: #c3ccd8;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cmp__space {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1.5px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: var(--fv-muted);
+  font-size: 13px;
+}
+
+.cmp__tile:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* The label stands above the days, so the foot keeps its room. */
+.cmp__foot {
+  position: relative;
+  flex: none;
+  display: flex;
+  padding: 42px 12px 10px;
+}
+
+.cmp__foot .link-notice {
+  left: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+}
+
+/* Models under the days they reach. */
+.strip--lanes .strip__days {
+  height: auto;
+}
+
+.strip--lanes .strip__track {
+  height: calc(var(--fv-bar-h) - 2px);
+}
+
+.strip__lanes {
+  width: max(100%, calc(var(--fv-cells, 1) * var(--fv-cell-min)));
+  padding: 3px 0;
+  border-top: 1px solid var(--fv-border);
+  box-sizing: border-box;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.lane {
+  position: relative;
+  display: flex;
+  height: 16px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.lane__bar {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 4px;
+  background: rgba(154, 167, 184, 0.28);
+}
+
+.lane--reference .lane__bar {
+  background: rgba(47, 182, 201, 0.4);
+}
+
+.lane__name,
+.lane__end {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.lane__end {
+  color: var(--fv-muted);
+}
+
+.lane__end--inside {
+  position: absolute;
+  transform: translateX(-100%);
+}
+
+.cmp-strip__tag {
+  flex: none;
+}
+
+/* Three columns on a small screen: the names keep the room. */
+@container (max-width: 330px) {
+  .cmp-strip__wide {
+    display: none;
+  }
+}
+
+@media (max-width: 1240px) {
+  .cmp__wide {
+    display: none;
+  }
+}

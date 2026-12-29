@@ -58,6 +58,22 @@ export function decode(code: number, [low, high]: readonly [number, number], enc
   return low + fraction(code, encoding) * (high - low);
 }
 
+/**
+ * The code nearest a value over the served range `[low, high]`: `decode` turned
+ * round. A value beyond the range takes the end's code, as the encoder clamps.
+ */
+export function codeOf(value: number, [low, high]: readonly [number, number], encoding?: Encoding | null): number {
+  if (high === low) return 0;
+  const t = Math.min(1, Math.max(0, (value - low) / (high - low)));
+  let f = t;
+  if (encoding?.curve === "sqrt") f = Math.sqrt(t);
+  else if (encoding?.curve === "log") {
+    const ratio = encoding.range[1] / encoding.range[0];
+    f = Math.log(1 + t * (ratio - 1)) / Math.log(ratio);
+  }
+  return Math.round(f * TOP_CODE);
+}
+
 /** The first core release whose EDR description carries a render contract the viewer can draw. */
 export const MINIMUM_CORE = "0.5.0";
 
