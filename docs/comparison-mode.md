@@ -39,6 +39,9 @@ menu changes its model or run, or makes it the reference.
 **Time.** Models are matched by valid time. A time is offered when every model
 whose run covers it holds that step, and at least two do. A model that has ended
 says when, and the others go on. Playback waits for every map but one that failed.
+It loads ahead as the single view does (`web/src/state/playback.ts`), and a step
+counts as loaded once every map has it, so the slowest model sets the pace.
+Stepping by hand loads the next few steps for every map too.
 
 **Runs.** Each model opens on its own newest complete run.
 

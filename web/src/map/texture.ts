@@ -65,16 +65,26 @@ async function refusal(response: Response): Promise<string> {
   return `${response.status} ${response.statusText}`.trim();
 }
 
-export async function loadTexture(url: string): Promise<Texture> {
-  const response = await fetch(url);
+/** One answer as it came: its bytes still packed, and the headers that say what they are. */
+export interface Body {
+  blob: Blob;
+  headers: Headers;
+}
+
+export async function fetchBody(url: string, signal?: AbortSignal): Promise<Body> {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(await refusal(response));
-  const bounds = numbers(response.headers.get("X-Image-Bounds"), 4, "X-Image-Bounds");
-  const unscale = numbers(response.headers.get("X-Image-Unscale"), 2, "X-Image-Unscale");
-  const image = await decodePng(await response.blob());
+  return { blob: await response.blob(), headers: response.headers };
+}
+
+export async function readTexture({ blob, headers }: Body): Promise<Texture> {
+  const bounds = numbers(headers.get("X-Image-Bounds"), 4, "X-Image-Bounds");
+  const unscale = numbers(headers.get("X-Image-Unscale"), 2, "X-Image-Unscale");
+  const image = await decodePng(blob);
   return {
     image,
     bounds: bounds as Texture["bounds"],
     unscale: unscale as Texture["unscale"],
-    curve: response.headers.get("X-Image-Curve") || "linear",
+    curve: headers.get("X-Image-Curve") || "linear",
   };
 }

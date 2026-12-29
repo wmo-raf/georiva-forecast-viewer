@@ -40,12 +40,15 @@ const texture = (code: number): Texture => ({
 });
 
 vi.mock("../map/texture", () => ({
-  loadTexture: async (url: string) => {
+  fetchBody: async (url: string) => {
     textures.push(url);
     const slug = url.split("/")[4];
     if (brokenTextures.has(slug)) throw new Error("500");
-    return texture({ gfs: 100, aifs: 120, wn: 255, ifs: 90 }[slug] ?? 0);
+    const headers = new Headers({ "Cache-Control": "immutable", slug });
+    return { blob: new Blob([], { type: "image/png" }), headers };
   },
+  readTexture: async ({ headers }: { headers: Headers }) =>
+    texture({ gfs: 100, aifs: 120, wn: 255, ifs: 90 }[headers.get("slug") ?? ""] ?? 0),
 }));
 
 function answer(url: string) {
@@ -128,7 +131,9 @@ describe("comparing models", () => {
     await opened(`?quantity=t2m&time=${at(12)}&compare=gfs,aifs,wn`);
     expect(compare.cells.value.map((c) => instant(c.run?.reference_time))).toEqual([0, 0, 5]);
     expect(compare.cells.value.map((c) => instant(c.time))).toEqual([12, 12, 12]);
-    expect(textures).toHaveLength(3);
+    // The step on screen first, on every map; then the next two of each.
+    expect(textures.slice(0, 3).every((url) => url.includes(encodeURIComponent(at(12))))).toBe(true);
+    await vi.waitFor(() => expect(textures).toHaveLength(9));
   });
 
   it("goes on after a model has ended, which says when it did", async () => {
@@ -182,6 +187,29 @@ describe("comparing models", () => {
     compare.makeReference(cell("aifs").key);
     expect(order()).toEqual(["aifs", "gfs", "wn"]);
     expect(said("gfs").difference?.text).toBe("−20.0");
+  });
+});
+
+describe("playing a comparison", () => {
+  const loadedAhead = () => new Set(textures.map((url) => `${url.split("/")[4]} ${new URLSearchParams(url.split("?")[1]).get("time")}`));
+
+  it("loads every map's next steps before it moves", async () => {
+    await opened(`?quantity=t2m&time=${at(12)}&compare=gfs,wn`);
+    compare.bar.setPlaying(true);
+    await vi.waitFor(() => expect(compare.bar.moving.value).toBe(true));
+    for (let hour = 12; hour < 20; hour++) {
+      expect(loadedAhead()).toContain(`gfs ${at(hour)}`);
+      expect(loadedAhead()).toContain(`wn ${at(hour)}`);
+    }
+    compare.bar.advance();
+    expect(instant(compare.bar.time.value)).toBe(13);
+  });
+
+  it("is not held up by a model whose textures fail", async () => {
+    brokenTextures.add("wn");
+    await opened(`?quantity=t2m&time=${at(12)}&compare=gfs,wn`);
+    compare.bar.setPlaying(true);
+    await vi.waitFor(() => expect(compare.bar.moving.value).toBe(true));
   });
 });
 

@@ -18,7 +18,8 @@ import { loadEdr, loadRuns } from "../api/client";
 import type { EdrCollection, EdrParameter, Quantity, Source } from "../api/types";
 import { renderContractGap } from "../map/colourTable";
 import { readScalar } from "../map/sample";
-import { loadTexture, type Texture } from "../map/texture";
+import { loader } from "../map/loader";
+import type { Texture } from "../map/texture";
 import { useLayout } from "../ui/layout";
 import {
   comparedDecimals,
@@ -43,7 +44,8 @@ import { type CompareLink, readCompareLink, writeCompareLink } from "./compareLi
 import { stepLabel } from "./daystrip";
 import { sameInstant, writePageSearch } from "./deepLink";
 import type { MissedComparison } from "./linkNotice";
-import { openingStep, playNext } from "./now";
+import { openingStep } from "./now";
+import { createPlayback } from "./playback";
 import { loadRemembered, saveRemembered } from "./storage";
 import { useViewer } from "./store";
 import type { TimeBar } from "./timeBar";
@@ -279,16 +281,31 @@ function setPlaying(playing: boolean) {
   state.playing = playing && times.value.length > 1;
 }
 
+const playing = computed(() => state.playing);
+
 const bar: TimeBar = {
   times,
   time,
   step,
-  playing: computed(() => state.playing),
+  playing,
+  // A step is loaded once every map has it, so the maps move together.
+  ...createPlayback({
+    view: "comparison",
+    loader,
+    shown: () => state.on,
+    phone,
+    playing,
+    times,
+    step,
+    setStep,
+    addressesAt: (index) => (settled.value ? bound.value.flatMap((b) => drawnAt(b, times.value[index])?.url ?? []) : null),
+    // Two maps changing places change nothing that is loaded.
+    subject: () => JSON.stringify(bound.value.map((b) => `${b.source && layerOf(b.source)} ${runOf(b)?.reference_time}`).sort()),
+  }),
   current: settled,
   stalled: computed(() => false),
   setStep,
   setPlaying,
-  advance: () => setStep(playNext(times.value, step.value, new Date())),
 };
 
 // ---- the maps ----
@@ -322,14 +339,22 @@ function messageFor(source: Source | null, layer: Layer | null, run: TimelineRun
 
 const nameOf = (model: string) => viewer.state.catalogue?.sources.find((s) => s.slug === model)?.name ?? model;
 
+/** The step a map draws at `moment`, as its run spells it, and its texture; null where it draws none. */
+function drawnAt(b: (typeof bound.value)[number], moment: string | null): { time: string; url: string } | null {
+  const { source, layer } = b;
+  const org = viewer.state.catalogue?.config.org;
+  const run = runOf(b);
+  const at = comparable(layer) && run && moment ? heldTime(run.valid_times, moment) : null;
+  if (!org || !source?.variable || !run || !at) return null;
+  return { time: at, url: encodedPreviewUrl(org, source, source.variable, at, run.reference_time, dataVersion(run, at)) };
+}
+
 const cells = computed<Cell[]>(() =>
   bound.value.map((b, index) => {
     const { entry, source, layer } = b;
     const run = runOf(b);
     const name = nameOf(entry.model);
-    const drawable = comparable(layer) && !!run;
-    const at = drawable && time.value ? heldTime(run.valid_times, time.value) : null;
-    const org = viewer.state.catalogue?.config.org;
+    const drawn = drawnAt(b, time.value);
     return {
       key: entry.key,
       model: entry.model,
@@ -342,16 +367,16 @@ const cells = computed<Cell[]>(() =>
       runs: layer?.runs ?? [],
       run,
       parameter: layer?.parameter ?? null,
-      time: at,
-      url:
-        org && source?.variable && at && run
-          ? encodedPreviewUrl(org, source, source.variable, at, run.reference_time, dataVersion(run, at))
-          : null,
+      time: drawn?.time ?? null,
+      url: drawn?.url ?? null,
       message: messageFor(source, layer, run, name),
-      note: at && scale.value ? rangeNote(layer!.parameter!, scale.value) : null,
+      note: drawn && scale.value ? rangeNote(layer!.parameter!, scale.value) : null,
     };
   }),
 );
+
+/** A map, as the loader knows it. */
+const ownerOf = (key: number) => `map:${key}`;
 
 /** Loads the texture a map wants. The last frame stays up meanwhile, unless it is of another variable. */
 async function follow(cell: Cell) {
@@ -360,12 +385,13 @@ async function follow(cell: Cell) {
   if (url === now.wanted) return;
   if (!url) {
     frames[key] = NO_FRAME;
+    loader.release(ownerOf(key));
     return;
   }
   frames[key] = { ...(now.layer === layer ? now : NO_FRAME), wanted: url, error: null };
   const wanted = () => frames[key]?.wanted === url;
   try {
-    const texture = await loadTexture(url);
+    const texture = await loader.texture(ownerOf(key), url);
     if (wanted()) frames[key] = { wanted: url, url, texture, layer, time: at, error: null };
   } catch (error) {
     // A frame of another time must not stand in for the one that failed.
@@ -375,7 +401,11 @@ async function follow(cell: Cell) {
 
 watch(cells, (now) => {
   for (const cell of now) void follow(cell);
-  for (const key of Object.keys(frames).map(Number)) if (!now.some((c) => c.key === key)) delete frames[key];
+  for (const key of Object.keys(frames).map(Number)) {
+    if (now.some((c) => c.key === key)) continue;
+    delete frames[key];
+    loader.release(ownerOf(key));
+  }
 });
 
 /** Each map has its step, or has failed to get it: playback moves on. */
