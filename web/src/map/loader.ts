@@ -7,21 +7,35 @@
  *
  * - A map **demands** the frame it is to show (`texture`, `json`). That starts
  *   at once, and a later demand from the same map lets the earlier one go.
- * - A view **wants** the steps ahead (`want`), soonest first. They are fetched
- *   `AT_ONCE` at a time over all views, so the browser's few connections to the
- *   host are never all taken. A new list replaces the old, and what is on
- *   its way for no one is aborted.
+ * - A view **wants** the steps around its own (`want`), soonest first, a few at
+ *   a time, so the browser's few connections to the host are never all taken,
+ *   and as far as its `Limits` in bytes go. A new list replaces the old, and
+ *   what is on its way for no one is aborted.
  */
 import { ref } from "vue";
 import { useLayout } from "../ui/layout";
 import { type Body, fetchBody, readTexture, type Texture } from "./texture";
 
-export const AT_ONCE = 4;
 /** A fetch ahead of its step is tried this often; its map asks once more when it gets there. */
 const ATTEMPTS = 2;
 /** The steps kept decoded: the one on screen and the two after it. */
 const DECODED = 3;
-const MB = 1024 * 1024;
+export const MB = 1024 * 1024;
+
+/** How much of what a view wants is fetched. */
+export interface Limits {
+  /** Fetches under way at one time, those the maps asked for included. */
+  atOnce: number;
+  /** The most to have loaded beyond the step on screen. */
+  bytes: number;
+  /** The steps fetched however large they are, the one on screen included. */
+  atLeast: number;
+}
+
+interface Want {
+  steps: string[][];
+  limits: Limits;
+}
 
 interface Fetching {
   body: Promise<Body>;
@@ -37,8 +51,8 @@ export class Loader {
   private fetching = new Map<string, Fetching>();
   private failures = new Map<string, number>();
   private decoded = new Map<string, Promise<Texture>>();
-  /** By view: the addresses of each step ahead. */
-  private wants = new Map<string, string[][]>();
+  /** By view: the addresses of each step, the one on screen first. */
+  private wants = new Map<string, Want>();
   /** By map: the address it shows, or waits for. */
   private demands = new Map<string, string>();
   private needed = new Set<string>();
@@ -62,8 +76,8 @@ export class Loader {
     if (this.demands.delete(owner)) this.settle();
   }
 
-  want(view: string, steps: string[][]) {
-    if (steps.length) this.wants.set(view, steps);
+  want(view: string, steps: string[][], limits: Limits) {
+    if (steps.length) this.wants.set(view, { steps, limits });
     else if (!this.wants.delete(view)) return;
     this.settle();
   }
@@ -94,7 +108,7 @@ export class Loader {
 
   /** Brings everything in line with what is needed now. */
   private settle() {
-    const views = [...this.wants.values()];
+    const views = [...this.wants.values()].map(({ steps }) => steps);
     this.needed = new Set([...this.demands.values(), ...views.flat(2)]);
     this.near = new Set(views.flatMap((steps) => steps.slice(0, DECODED).flat()));
     for (const [url, { controller }] of this.fetching) {
@@ -108,16 +122,45 @@ export class Loader {
     this.fill();
   }
 
-  /** Starts what is wanted next, as far as there is room. Each view's next step comes before any view's later one. */
+  /** Starts what is wanted next, as far as there is room. */
   private fill() {
-    const views = [...this.wants.values()];
-    const furthest = Math.max(0, ...views.map((steps) => steps.length));
-    for (let step = 0; step < furthest; step++) {
-      for (const url of views.flatMap((steps) => steps[step] ?? [])) {
-        if (this.fetching.size >= AT_ONCE) return;
+    for (const want of this.wants.values()) {
+      for (const url of want.steps.slice(0, this.reach(want)).flat()) {
+        if (this.fetching.size >= want.limits.atOnce) break;
         if (!this.fetching.has(url) && !this.settled(url)) this.start(url);
       }
     }
+  }
+
+  /**
+   * How many of a view's steps fit its limits. One not here yet is taken to be
+   * as large as its like at the other steps, the raster as the rasters and the
+   * wind as the winds; until any is here, only `atLeast` steps are fetched.
+   */
+  private reach({ steps, limits }: Want): number {
+    const sizeOf = (url: string) => this.held.get(url)?.blob.size;
+    const mean = (urls: string[]) => {
+      const sizes = urls.map(sizeOf).filter((size) => size !== undefined);
+      return sizes.length ? sizes.reduce((sum, size) => sum + size, 0) / sizes.length : null;
+    };
+    const overall = mean(steps.flat()) ?? Infinity;
+    const like: (number | null)[] = [];
+    const guess = (place: number) => {
+      if (like[place] === undefined) like[place] = mean(steps.flatMap((urls) => urls[place] ?? []));
+      return like[place] ?? overall;
+    };
+    // One document can serve several steps, and is loaded once.
+    const counted = new Set(steps[0]);
+    let bytes = 0;
+    for (let step = 1; step < steps.length; step++) {
+      steps[step].forEach((url, place) => {
+        if (counted.has(url)) return;
+        counted.add(url);
+        bytes += sizeOf(url) ?? (this.settled(url) ? 0 : guess(place));
+      });
+      if (bytes > limits.bytes && step >= limits.atLeast) return step;
+    }
+    return steps.length;
   }
 
   private start(url: string): Fetching {

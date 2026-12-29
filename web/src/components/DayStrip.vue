@@ -15,7 +15,8 @@
  * textures, the raster and the wind — so a slow one stretches the frame rather
  * than skipping it, and the wind never lags the colours. It loads ahead
  * (`state/playback.ts`): a paler band past the fill says how far, and the play
- * button turns while playback is held for more.
+ * button turns while playback is held for more. By hand, the steps around the
+ * one on screen are loaded too.
  *
  * The past is shaded up to the start of the current hour, and a line marks
  * now itself (`state/now.ts`); both follow the clock. Past steps stay
@@ -92,9 +93,9 @@ const atLast = computed(() => bar.step.value >= bar.times.value.length - 1);
  * It stops playback for the reason a drag does — the next frame would
  * overwrite the step it set.
  */
-function nudge(delta: number) {
+function nudge(delta: 1 | -1) {
   bar.setPlaying(false);
-  bar.setStep(bar.step.value + delta);
+  bar.nudge(delta);
 }
 
 // ---- the days, and the window onto them ----

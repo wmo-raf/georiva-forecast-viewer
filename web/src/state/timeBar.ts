@@ -25,6 +25,8 @@ export interface TimeBar {
   /** Nothing is coming: the placeholders stop promising. */
   stalled: Readonly<Ref<boolean>>;
   setStep(index: number): void;
+  /** One step on or back: more that way are loaded in turn. */
+  nudge(delta: 1 | -1): void;
   setPlaying(playing: boolean): void;
   /** Playback's next step, once it is loaded. */
   advance(): void;

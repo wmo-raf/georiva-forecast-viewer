@@ -1,6 +1,6 @@
 /**
- * Playback that loads ahead of itself, for the single view and a comparison
- * alike.
+ * The steps loaded before they are asked for, for the single view and a
+ * comparison alike: ahead of playback, and around a step looked at by hand.
  *
  * Play waits until `START` steps are loaded, then keeps `AHEAD` steps loaded
  * beyond the one on screen. Where it catches up with the loading it holds the
@@ -11,16 +11,39 @@
  *
  * The steps ahead follow playback round its loop, so going back to now is a
  * step like any other. Paused, the next `START` are still finished, for a Play
- * that goes on at once, until something else is looked at. Nothing is
- * loaded ahead before the first Play, nor while the page is hidden.
+ * that goes on at once, until something else is looked at.
+ *
+ * By hand, a few steps are loaded once the one on screen is: the next ones on
+ * opening, those on either side after a jump, and after a step button more in
+ * the direction it went. It is a guess, so it is a small one, and none is made
+ * for a visitor whose browser says to spare their data.
+ *
+ * Nothing is loaded while the page is hidden.
  */
 import { computed, ref, watch, type Ref } from "vue";
-import type { Loader } from "../map/loader";
+import { type Limits, type Loader, MB } from "../map/loader";
 import { playNext } from "./now";
 
 export const START = 8;
 export const AHEAD = 24;
 export const AHEAD_PHONE = 12;
+
+/** What is loaded by hand, as steps from the one on screen, soonest first. */
+const OPENED = [1, 2];
+const LANDED = [1, 2, -1];
+const FORWARD = [1, 2, 3, 4, -1];
+const BACK = FORWARD.map((offset) => -offset);
+/** A jump may be one of many in a drag: only where it rests is it worth loading around. */
+export const REST_MS = 500;
+
+const playingLimits = (phone: boolean): Limits => ({ atOnce: 4, bytes: (phone ? 30 : 80) * MB, atLeast: START });
+const browsingLimits = (phone: boolean): Limits => ({ atOnce: 2, bytes: (phone ? 6 : 15) * MB, atLeast: 2 });
+
+/** The browser says data is dear or slow. Safari and Firefox never do. */
+function sparing(): boolean {
+  const connection = typeof navigator === "undefined" ? undefined : (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !!connection?.saveData || !!connection?.effectiveType?.endsWith("2g");
+}
 
 /** The steps playback shows from `current` on, that one first: at most `count`, and none twice. */
 export function stepsAhead(times: string[], current: number, count: number, now: Date): number[] {
@@ -92,8 +115,24 @@ export function createPlayback(view: Playing) {
   });
   const enough = computed(() => run.value.length > 0 && run.value.length >= Math.min(START, ahead.value.length));
 
+  /** The steps to load around the one on screen, and whether it has been stayed at. */
+  const around = ref(OPENED);
+  const settled = ref(true);
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  let nudged = 0;
+
+  /** Only once all that is on screen is in, so that none of it waits for a guess. */
+  const browsed = computed(() => {
+    if (!view.shown() || !settled.value || sparing()) return [];
+    const here = view.addressesAt(step.value);
+    if (!here?.length || !loaded(here)) return [];
+    const near = around.value.map((offset) => step.value + offset).filter((index) => index >= 0 && index < times.value.length);
+    return [here, ...near.map((index) => view.addressesAt(index) ?? [])];
+  });
+
   const wanted = computed(() => {
-    if (hidden.value || !(playing.value || resting.value)) return [];
+    if (hidden.value) return [];
+    if (!playing.value && !resting.value) return browsed.value;
     return ahead.value.slice(0, playing.value ? undefined : START).map(({ urls }) => urls ?? []);
   });
 
@@ -109,11 +148,28 @@ export function createPlayback(view: Playing) {
     },
     { flush: "sync" },
   );
-  watch([step, view.subject], ([, subject], [, before]) => {
-    if (!playing.value) resting.value = false;
-    else if (subject !== before) filling.value = true;
+  watch([step, view.subject, times], ([, subject, run], [, subjectBefore, runBefore]) => {
+    const other = subject !== subjectBefore || run !== runBefore;
+    const by = nudged;
+    nudged = 0;
+    if (playing.value) {
+      if (subject !== subjectBefore) filling.value = true;
+      return;
+    }
+    resting.value = false;
+    around.value = other ? OPENED : by > 0 ? FORWARD : by < 0 ? BACK : LANDED;
+    clearTimeout(rest);
+    settled.value = other || by !== 0;
+    if (!settled.value) rest = setTimeout(() => (settled.value = true), REST_MS);
   });
-  watch(wanted, (steps) => loader.want(view.view, steps));
+  watch(
+    wanted,
+    (steps) => {
+      const limits = playing.value || resting.value ? playingLimits : browsingLimits;
+      loader.want(view.view, steps, limits(view.phone.value));
+    },
+    { immediate: true },
+  );
   watch([filling, enough], () => {
     if (enough.value) filling.value = false;
   });
@@ -126,6 +182,14 @@ export function createPlayback(view: Playing) {
     else filling.value = true;
   }
 
+  /** One step on or back by hand, which is likely the first of several. */
+  function nudge(delta: 1 | -1) {
+    const index = step.value + delta;
+    if (index < 0 || index >= times.value.length) return;
+    nudged = delta;
+    view.setStep(index);
+  }
+
   return {
     /** Playing, and not waiting for anything. */
     moving: computed(() => playing.value && !filling.value && !hidden.value),
@@ -133,5 +197,6 @@ export function createPlayback(view: Playing) {
     /** What is loaded from the step on screen on; none where nothing drawn is loaded by the step. */
     loaded: computed(() => (run.value.some(({ urls }) => urls?.length) ? stretches(run.value.map(({ index }) => index)) : [])),
     advance,
+    nudge,
   };
 }

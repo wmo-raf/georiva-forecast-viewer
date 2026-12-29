@@ -131,7 +131,9 @@ describe("comparing models", () => {
     await opened(`?quantity=t2m&time=${at(12)}&compare=gfs,aifs,wn`);
     expect(compare.cells.value.map((c) => instant(c.run?.reference_time))).toEqual([0, 0, 5]);
     expect(compare.cells.value.map((c) => instant(c.time))).toEqual([12, 12, 12]);
-    expect(textures).toHaveLength(3);
+    // The step on screen first, on every map; then the next two of each.
+    expect(textures.slice(0, 3).every((url) => url.includes(encodeURIComponent(at(12))))).toBe(true);
+    await vi.waitFor(() => expect(textures).toHaveLength(9));
   });
 
   it("goes on after a model has ended, which says when it did", async () => {
@@ -193,7 +195,6 @@ describe("playing a comparison", () => {
 
   it("loads every map's next steps before it moves", async () => {
     await opened(`?quantity=t2m&time=${at(12)}&compare=gfs,wn`);
-    expect(textures).toHaveLength(2);
     compare.bar.setPlaying(true);
     await vi.waitFor(() => expect(compare.bar.moving.value).toBe(true));
     for (let hour = 12; hour < 20; hour++) {

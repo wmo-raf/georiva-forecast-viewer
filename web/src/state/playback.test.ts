@@ -2,8 +2,8 @@
 /** When playback moves, when it waits, and what it asks to have loaded. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref, shallowReactive } from "vue";
-import type { Loader } from "../map/loader";
-import { AHEAD, AHEAD_PHONE, createPlayback, START, stepsAhead, stretches } from "./playback";
+import type { Limits, Loader } from "../map/loader";
+import { AHEAD, AHEAD_PHONE, createPlayback, REST_MS, START, stepsAhead, stretches } from "./playback";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 29, 6);
@@ -33,6 +33,7 @@ describe("playback", () => {
   const known = ref(true);
   let done: Set<string>;
   let wanted: string[];
+  let limits: Limits;
   let playback: ReturnType<typeof createPlayback>;
 
   const load = async (from: number, to: number) => {
@@ -45,7 +46,7 @@ describe("playback", () => {
   };
 
   beforeEach(async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] });
     Object.assign(playing, { value: false });
     step.value = 0;
     times.value = hours(0, 60);
@@ -59,7 +60,10 @@ describe("playback", () => {
       view: "test",
       loader: {
         settled: (url: string) => done.has(url),
-        want: (_: string, steps: string[][]) => (wanted = steps.flat()),
+        want: (_: string, steps: string[][], within: Limits) => {
+          wanted = steps.flat();
+          limits = within;
+        },
         forgive: () => {},
       } as unknown as Loader,
       shown: () => true,
@@ -73,12 +77,9 @@ describe("playback", () => {
     });
   });
 
-  it("loads nothing before Play, then waits for enough and moves", async () => {
-    step.value = 1;
-    await nextTick();
-    expect(wanted).toEqual([]);
-    step.value = 0;
+  it("waits for enough, then moves", async () => {
     await play(true);
+    expect(limits.atOnce).toBe(4);
     expect(wanted).toHaveLength(AHEAD + 1);
     await load(0, START - 2);
     expect([playback.waiting.value, playback.moving.value]).toEqual([true, false]);
@@ -156,6 +157,79 @@ describe("playback", () => {
     phone.value = true;
     await play(true);
     expect(wanted).toHaveLength(AHEAD_PHONE + 1);
+  });
+
+  describe("by hand", () => {
+    const at = (...steps: number[]) => steps.map((i) => `${subject.value}/${i}`);
+    const jump = async (to: number) => {
+      step.value = to;
+      await nextTick();
+    };
+    const nudge = async (delta: 1 | -1) => {
+      playback.nudge(delta);
+      await nextTick();
+    };
+
+    it("loads the next two on opening, once the one on screen is in", async () => {
+      expect(wanted).toEqual([]);
+      await load(0, 0);
+      expect(wanted).toEqual(at(0, 1, 2));
+      expect(limits.atOnce).toBe(2);
+      expect(playback.loaded.value).toEqual([]);
+    });
+
+    it("loads on in the direction of the step buttons, and one behind", async () => {
+      await load(0, 30);
+      await jump(20);
+      await nudge(1);
+      expect(wanted).toEqual(at(21, 22, 23, 24, 25, 20));
+      await nudge(-1);
+      expect(wanted).toEqual(at(20, 19, 18, 17, 16, 21));
+    });
+
+    it("loads around a jump only once it has rested", async () => {
+      await load(0, 40);
+      await jump(20);
+      vi.advanceTimersByTime(REST_MS - 100);
+      await jump(30);
+      vi.advanceTimersByTime(REST_MS - 100);
+      await nextTick();
+      expect(wanted).toEqual([]);
+      vi.advanceTimersByTime(100);
+      await nextTick();
+      expect(wanted).toEqual(at(30, 31, 32, 29));
+    });
+
+    it("stays inside the run", async () => {
+      await load(0, 59);
+      await jump(58);
+      await nudge(1);
+      expect(wanted).toEqual(at(59, 58));
+      await nudge(1);
+      expect(step.value).toBe(59);
+    });
+
+    it("starts again with another layer", async () => {
+      await load(0, 5);
+      await nudge(1);
+      subject.value = "rain";
+      await nextTick();
+      expect(wanted).toEqual([]);
+      await load(1, 1);
+      expect(wanted).toEqual(at(1, 2, 3));
+    });
+
+    it("guesses nothing where data is to be spared, but still plays", async () => {
+      Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
+      try {
+        await load(0, 0);
+        expect(wanted).toEqual([]);
+        await play(true);
+        expect(wanted).toHaveLength(AHEAD + 1);
+      } finally {
+        Reflect.deleteProperty(navigator, "connection");
+      }
+    });
   });
 
   it("stops, and stops loading, while the page is hidden", async () => {
