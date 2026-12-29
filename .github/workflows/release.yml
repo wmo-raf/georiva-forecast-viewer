@@ -285,7 +285,7 @@ jobs:
           Install it by adding this to a site's \`deploy/plugins.toml\`:
 
           \`\`\`toml
-          [[plugin]]
+          [[plugins]]
           name = "georiva-forecast-viewer"
           git = "https://github.com/wmo-raf/georiva-forecast-viewer.git"
           tag = "$VERSION"
