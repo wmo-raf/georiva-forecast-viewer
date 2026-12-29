@@ -31,6 +31,8 @@ export const PARAMS = {
   wind: "wind",
   run: "run",
   time: "time",
+  compare: "compare",
+  layout: "layout",
 } as const;
 
 export interface DeepLink {
@@ -61,18 +63,18 @@ export const NO_LINK: Readonly<DeepLink> = Object.freeze({
 });
 
 /** `time` as the address writes it, in UTC: `2026-03-01T06:00:00Z`; as it is when it is not a time. */
-function utc(time: string): string {
+export function utc(time: string): string {
   const at = Date.parse(time);
   return Number.isNaN(at) ? time : new Date(at).toISOString().replace(".000Z", "Z");
 }
 
 /** `value` when it is a time, else null. */
-function readable(value: string | null): string | null {
+export function readable(value: string | null): string | null {
   return value && !Number.isNaN(Date.parse(value)) ? value : null;
 }
 
 /** Whether two times are one instant, however each is written (`Z` or `+00:00`); never for one that is not a time. */
-function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
+export function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
   const at = Date.parse(a);
   return !Number.isNaN(at) && at === Date.parse(b);
@@ -187,20 +189,35 @@ export function writeDeepLink(search: string, view: View): string {
   const params = new URLSearchParams(search);
   params.set(PARAMS.source, view.source);
   params.set(PARAMS.quantity, view.quantity);
+  // One model on screen is no comparison (`compareLink.ts`).
+  params.delete(PARAMS.compare);
+  params.delete(PARAMS.layout);
   if (view.wind && !asksForWind(params)) params.append(PARAMS.overlay, PARAMS.wind);
   if (!view.wind) params.delete(PARAMS.overlay, PARAMS.wind);
   if (view.run) params.set(PARAMS.run, utc(view.run));
   if (view.time) params.set(PARAMS.time, utc(view.time));
-  // A colon is legal in a query, and URLSearchParams escapes it anyway: left
-  // bare, Weather's slug (`:weather`) reads as itself in a shared address.
-  const query = params.toString().replace(/%3A/gi, ":");
+  return queryOf(params);
+}
+
+/**
+ * The query as the address shows it. A colon, a comma and an `@` are legal in
+ * one, and URLSearchParams escapes them anyway: left bare, Weather's slug
+ * (`:weather`) and a comparison's models read as themselves in a shared address.
+ */
+export function queryOf(params: URLSearchParams): string {
+  const query = params.toString().replace(/%(3A|2C|40)/gi, (code) => decodeURIComponent(code));
   return query ? `?${query}` : "";
 }
 
 /** Writes `view` to the page's own address, replacing its history entry; nothing outside a browser. */
 export function writePageDeepLink(view: View) {
+  writePageSearch((search) => writeDeepLink(search, view));
+}
+
+/** Replaces the page's query with what `write` makes of it; nothing outside a browser. */
+export function writePageSearch(write: (search: string) => string) {
   if (typeof location === "undefined" || typeof history === "undefined") return;
-  const search = writeDeepLink(location.search, view);
+  const search = write(location.search);
   if (search === location.search) return;
   try {
     history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);

@@ -16,13 +16,19 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { extent, fitting, legendBar } from "../ui/legend";
 import { useViewer } from "../state/store";
+import type { EdrParameter } from "../api/types";
+
+/** `parameter` when it is not the single view's: the one a comparison's maps are coloured by. */
+const props = defineProps<{ parameter?: EdrParameter | null }>();
 
 const viewer = useViewer();
+const shown = computed(() => (props.parameter === undefined ? viewer.shownParameter.value : props.parameter));
+const none = computed(() => props.parameter === undefined && (viewer.weather.value || !viewer.layerDrawn.value));
 
 // The parameter the map is painted with, not the selected one: across a
 // quantity switch the legend changes in the frame the raster does.
-const unit = computed(() => viewer.shownParameter.value?.unit?.symbol ?? "");
-const bar = computed(() => legendBar(viewer.shownParameter.value?.["x-georiva"].legend));
+const unit = computed(() => shown.value?.unit?.symbol ?? "");
+const bar = computed(() => legendBar(shown.value?.["x-georiva"].legend));
 
 const ramp = ref<HTMLDivElement | null>(null);
 const labelEls = ref<HTMLSpanElement[]>([]);
@@ -58,7 +64,7 @@ onBeforeUnmount(() => observer?.disconnect());
        toolbar standing on it never move: a skeleton while the description is
        on its way, empty when the quantity has nothing to show — and empty in
        Weather, which has no colour scale, and while the layer is off the map. -->
-  <div v-if="viewer.weather.value || !viewer.layerDrawn.value" class="legend legend--none" aria-hidden="true"></div>
+  <div v-if="none" class="legend legend--none" aria-hidden="true"></div>
   <div v-else-if="bar" class="legend" :class="{ 'legend--unitless': !unit }">
     <span class="legend__unit" v-if="unit">{{ unit }}</span>
 

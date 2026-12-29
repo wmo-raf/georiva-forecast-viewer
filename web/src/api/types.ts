@@ -66,6 +66,11 @@ export interface Quantity {
   icon: string;
   /** Decimal places for the values under place names on the map; the operator's choice, 0 by default. */
   decimals: number;
+  /**
+   * The values add up since each run started, as rainfall often does: models are
+   * then compared from one start time. Absent from a plugin older than comparison.
+   */
+  total_since_run_start?: boolean;
   sources: Source[];
 }
 

@@ -42,6 +42,7 @@ const timeModes = computed<{ value: TimeMode; label: string }[]>(() => [
 // ---- pressure ----
 
 const pressureUnavailable = computed(() => {
+  if (viewer.state.comparing) return "Pressure isn't drawn when comparing models";
   if (viewer.weather.value) return "Pressure isn't drawn in Weather";
   return viewer.pressureOverlay.value === null ? "This model has no pressure overlay" : null;
 });
@@ -54,6 +55,7 @@ function setPressureSwitch(key: "isobars" | "highLow", event: Event) {
 // ---- wind ----
 
 const windUnavailable = computed(() => {
+  if (viewer.state.comparing) return "Wind isn't drawn when comparing models";
   if (viewer.weather.value) return "Wind isn't drawn in Weather";
   return viewer.windBinding.value === null ? "This model has no wind data" : null;
 });

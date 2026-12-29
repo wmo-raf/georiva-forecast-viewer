@@ -69,6 +69,7 @@ class CatalogueTests(TestCase):
                     "kind": "scalar",
                     "icon": "",
                     "decimals": 0,
+                    "total_since_run_start": False,
                     "sources": [
                         {
                             "slug": "ifs",
@@ -110,6 +111,13 @@ class CatalogueTests(TestCase):
 
         [quantity] = self._quantities()
         self.assertEqual(quantity["decimals"], 1)
+
+    def test_a_quantity_says_when_its_values_add_up_from_the_run_start(self):
+        rain = make_quantity("tp", total_since_run_start=True)
+        bind(make_source(make_collection("ecmwf-ifs"), slug="ifs"), rain, variable="t2m")
+
+        [quantity] = self._quantities()
+        self.assertIs(quantity["total_since_run_start"], True)
 
     def test_a_source_names_the_forecast_model_its_weather_symbols_come_from(self):
         """The Forti model a source's symbol layer reads (``/api/forecast/{model}/places/``).

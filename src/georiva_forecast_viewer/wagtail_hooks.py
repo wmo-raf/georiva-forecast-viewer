@@ -60,6 +60,7 @@ class QuantityViewSet(OrgScopedViewSetMixin, SnippetViewSet):
         # field's, so a new glyph in icons.json needs no migration.
         FieldPanel("icon", widget=forms.Select(choices=ICON_CHOICES)),
         FieldPanel("decimals"),
+        FieldPanel("total_since_run_start"),
         FieldPanel("order"),
     ]
 

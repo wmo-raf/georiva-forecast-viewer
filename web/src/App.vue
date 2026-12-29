@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import CompareButton from "./components/CompareButton.vue";
+import CompareView from "./components/CompareView.vue";
 import DayStrip from "./components/DayStrip.vue";
 import Legend from "./components/Legend.vue";
 import LinkNotice from "./components/LinkNotice.vue";
@@ -11,11 +13,13 @@ import OverlaysControl from "./components/OverlaysControl.vue";
 import PhoneChrome from "./components/PhoneChrome.vue";
 import Rail from "./components/Rail.vue";
 import Toolbar from "./components/Toolbar.vue";
+import { useCompare } from "./state/compareStore";
 import { usePointForecast } from "./state/pointForecast";
 import { useViewer } from "./state/store";
 import { useLayout } from "./ui/layout";
 
 const viewer = useViewer();
+const compare = useCompare();
 const point = usePointForecast();
 const { layout, phone } = useLayout();
 /** The phone's time panel, so what the map and the notices put above it stands clear of it. */
@@ -65,8 +69,10 @@ onMounted(viewer.load);
     :class="[`app--${layout}`, { 'app--phone': phone }]"
     :style="phone ? { '--fv-dock-h': `${dockHeight}px`, '--fv-key-h': `${keyHeight}px` } : undefined"
   >
+    <!-- In place of the single view, which it hands its time and place back to. -->
+    <CompareView v-if="compare.on.value" />
     <MapView
-      v-if="viewer.state.catalogue"
+      v-else-if="viewer.state.catalogue"
       :config="viewer.state.catalogue.config"
       :bottom-inset="covered"
       @frame-ready="frameReady = $event"
@@ -80,7 +86,7 @@ onMounted(viewer.load);
     <!-- The frame is up from the first paint, loading or not: every piece
          holds its final size, as a skeleton until its data lands, so the page
          fills in place rather than shifting as answers arrive. -->
-    <template v-else>
+    <template v-else-if="!compare.on.value">
       <PhoneChrome v-if="phone" :frame-ready="frameReady" :warnings="warnings" @height="dockHeight = $event" @key-height="keyHeight = $event" />
       <template v-else>
         <Rail />
@@ -97,7 +103,10 @@ onMounted(viewer.load);
           <LinkNotice />
           <DayStrip :frame-ready="frameReady" />
           <div class="corner">
-            <ModelPanel />
+            <div class="corner__models">
+              <CompareButton />
+              <ModelPanel />
+            </div>
             <Toolbar />
             <Legend />
           </div>

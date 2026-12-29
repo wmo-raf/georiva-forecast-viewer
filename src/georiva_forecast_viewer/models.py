@@ -87,6 +87,16 @@ class Quantity(models.Model):
         validators=[MaxValueValidator(3)],
         help_text="Decimal places in the values shown under place names on the map, e.g. 0 for '24', 1 for '0.4'.",
     )
+    #: Nothing core says about a variable tells a run total from an amount per
+    #: step, and comparing two totals begun at different times misleads.
+    total_since_run_start = models.BooleanField(
+        default=False,
+        verbose_name="Total since run start",
+        help_text=(
+            "Tick this when values add up from the start of each run, as rainfall totals often do. Models are "
+            "then compared from one start time, so their totals cover the same hours."
+        ),
+    )
     order = models.PositiveIntegerField(default=0, help_text="Position in the viewer's list; lower first.")
 
     class Meta:

@@ -23,6 +23,16 @@ the current frame before advancing. The texture's own `X-Image-Bounds` and
 `X-Image-Unscale` headers are what the layer is drawn with, since display
 clipping (ADR 0038) can crop the image narrower than the collection's extent.
 
+## Comparing models
+
+Comparison mode ([`../docs/comparison-mode.md`](../docs/comparison-mode.md)) takes
+the single view's place while it is on. `state/compare.ts` has the rules, pure;
+`state/compareStore.ts` the choices, the loads and what each map shows;
+`CompareMap.vue` draws one map and `map/together.ts` moves them as one. The single
+view's store stands as it was left, and is handed the model, run and time on exit
+(`openMoment`). `DayStrip.vue` serves both: it reads a `TimeBar`
+(`state/timeBar.ts`), the single view's unless given another.
+
 ## Wind
 
 The scalar raster and the wind particles are the same model, run and step,

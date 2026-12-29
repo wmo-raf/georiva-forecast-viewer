@@ -20,6 +20,25 @@ function sync() {
   if (map.value) zoom.value = map.value.getZoom();
 }
 
+/** Where a map looks. */
+export interface MapView {
+  center: [number, number];
+  zoom: number;
+  bearing: number;
+  pitch: number;
+}
+
+/** Where the last map was looking, so the one that takes its place opens there: the single map, or a comparison's. */
+let kept: MapView | null = null;
+
+export const keepView = (view: MapView | null) => (kept = view);
+export const keptView = () => kept;
+
+export function viewOf(map: MapLibreMap): MapView {
+  const { lng, lat } = map.getCenter();
+  return { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+}
+
 /** Called by `MapView` with its map and how to reset it, and with `null` when it is torn down. */
 export function attachMap(next: MapLibreMap | null, resetView: (() => void) | null = null) {
   map.value?.off("zoom", sync);

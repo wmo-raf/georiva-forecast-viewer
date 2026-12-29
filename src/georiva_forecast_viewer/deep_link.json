@@ -4,5 +4,7 @@
   "overlay": "overlay",
   "wind": "wind",
   "run": "run",
-  "time": "time"
+  "time": "time",
+  "compare": "compare",
+  "layout": "layout"
 }
