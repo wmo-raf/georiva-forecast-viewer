@@ -24,8 +24,6 @@ export const loadRuns = (source: Source, variable: string) => getJson<RunsRespon
 export const loadEdr = (source: Source) => getJson<EdrCollection>(edrCollectionUrl(source));
 /** A run's areas, by the address `runShapesUrl` builds. */
 export const loadRunShapes = (url: string) => getJson<RunShapesResponse>(url);
-/** One areas document, by the address core listed it at. */
-export const loadShapes = (url: string) => getJson<GeoJSON.FeatureCollection>(url);
 
 /**
  * One point's forecast. Not retried: a 503 here means the serving pair is

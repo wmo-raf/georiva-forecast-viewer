@@ -29,7 +29,7 @@ import {
 import { loadLayerOpacity, sanitizeLayerOpacity, saveLayerOpacity } from "./layerOpacity";
 import { drawnParameter, type Frame } from "./drawn";
 import { selectQuantity, selectSource, sourceOf, type Selection } from "./selection";
-import { isStale, openingStep, playNext } from "./now";
+import { isStale, openingStep } from "./now";
 import { buildTimeline, dataVersion, overlayTime, pairSteps, type Timeline, type TimelineRun } from "./timeline";
 import { isWeather, nearestStep, openingSelection, railView } from "./weather";
 import {
@@ -370,12 +370,14 @@ const frame = shallowRef<Frame | null>(null);
  */
 const shownParameter = computed(() => drawnParameter(frame.value, selectedScalar.value, parameter.value));
 
-const textureUrl = computed(() => {
+/** The raster's texture at a step of the run on screen. */
+function textureUrlAt(at: string | null): string | null {
   const org = state.catalogue?.config.org;
-  if (!org || !source.value || !variable.value || !time.value || !run.value) return null;
-  const data = dataVersion(run.value, time.value);
-  return encodedPreviewUrl(org, source.value, variable.value, time.value, run.value.reference_time, data);
-});
+  if (!org || !source.value || !variable.value || !at || !run.value) return null;
+  return encodedPreviewUrl(org, source.value, variable.value, at, run.value.reference_time, dataVersion(run.value, at));
+}
+
+const textureUrl = computed(() => textureUrlAt(time.value));
 
 /**
  * Each variable's runs answer (core #896), for the model on screen. A layer
@@ -452,66 +454,66 @@ watch(
   { immediate: true },
 );
 
-/** The step the wind is drawn at: the raster's, if both components hold it (`overlayTime`). */
-const windTime = computed(() => {
+/** The steps the wind can be drawn at: those both components hold. Null until they are known, or with no wind to draw. */
+const windSteps = computed(() => {
   const wind = windToDraw.value;
-  if (!wind) return null;
-  return overlayTime(pairSteps(stepsOf(wind.u), stepsOf(wind.v)), time.value);
+  return wind ? pairSteps(stepsOf(wind.u), stepsOf(wind.v)) : null;
 });
 
-/** The step the pressure overlay is drawn at: the raster's, if the pressure variable holds it. */
-const pressureTime = computed(() => {
-  const pressure = pressureToDraw.value;
-  if (!pressure) return null;
-  return overlayTime(stepsOf(pressure.variable), time.value);
-});
+/** The steps the pressure variable holds. Null until they are known, or with none to draw. */
+const pressureSteps = computed(() => stepsOf(pressureToDraw.value?.variable));
 
 /**
- * The wind pair's texture for the same run and step as the raster.
+ * The wind pair's texture for the same run and step as the raster, if the pair holds it (`overlayTime`).
  *
  * `run` and `time` come from the scalar source's timeline, and are the wind's
  * too: a source is one collection, and the wind binding found for the selected
  * source slug is a binding of that same collection, so both quantities are read
  * from one run's items.
  */
-const windTextureUrl = computed(() => {
+function windUrlAt(step: string | null): string | null {
   const org = state.catalogue?.config.org;
   const wind = windToDraw.value;
   // Both components, explicitly: the admin cannot save a vector binding with
   // one of them missing, but a catalogue that somehow carried one would throw
   // out of this computed and take the map down with it. No wind is the honest
   // answer to half a pair.
-  if (!org || !wind?.u || !wind.v || !windTime.value || !run.value) return null;
+  const at = overlayTime(windSteps.value, step);
+  if (!org || !wind?.u || !wind.v || !at || !run.value) return null;
   // Each component's step has its own data: a correction to either is another texture.
-  return vectorPreviewUrl(org, wind, windTime.value, run.value.reference_time, {
-    u: dataVersion(listedRun(wind.u), windTime.value),
-    v: dataVersion(listedRun(wind.v), windTime.value),
+  return vectorPreviewUrl(org, wind, at, run.value.reference_time, {
+    u: dataVersion(listedRun(wind.u), at),
+    v: dataVersion(listedRun(wind.v), at),
   });
-});
+}
+
+const windTextureUrl = computed(() => windUrlAt(time.value));
 
 /**
- * The pressure variable's texture for the same run and step as the raster.
+ * The pressure variable's texture for the same run and step as the raster, if it holds it.
  *
  * Keyed by the pressure variable's own token and data, not the source's: the source
  * listing's `version` is the selected scalar's, and an immutable reply cached
  * under it would keep msl at a range it no longer has. When msl is itself the
- * selected raster, this is the raster's URL, and the browser's cache answers
- * the second fetch.
+ * selected raster, this is the raster's URL, and one fetch answers both.
  */
-const pressureTextureUrl = computed(() => {
+function pressureUrlAt(step: string | null): string | null {
   const org = state.catalogue?.config.org;
   const pressure = pressureToDraw.value;
-  if (!org || !source.value || !pressure || !pressureTime.value || !run.value) return null;
+  const at = overlayTime(pressureSteps.value, step);
+  if (!org || !source.value || !pressure || !at || !run.value) return null;
   return encodedPreviewUrl(
     org,
     source.value,
     pressure.variable,
-    pressureTime.value,
+    at,
     run.value.reference_time,
-    dataVersion(listedRun(pressure.variable), pressureTime.value),
+    dataVersion(listedRun(pressure.variable), at),
     pressure.version,
   );
-});
+}
+
+const pressureTextureUrl = computed(() => pressureUrlAt(time.value));
 
 /** The area sets of the model and quantity on screen. None in Weather, which binds no quantity. */
 const areaSets = computed(() => source.value?.areas ?? []);
@@ -582,6 +584,31 @@ const areasShown = computed(() => (runAreas.value ? shapesAt(runAreas.value, tim
 
 /** The address the map draws areas from; null when there are none to draw. */
 const areasUrl = computed(() => areasShown.value?.url ?? null);
+
+/**
+ * Everything the map draws at a step of the run, for playback to load ahead of
+ * it (`playback.ts`): none in Weather, whose towns come all at once. Null while
+ * it is not known which: the overlays' own steps, or the run's areas, are on
+ * their way.
+ */
+function addressesAt(index: number): string[] | null {
+  if (weather.value) return [];
+  const at = times.value[index] ?? null;
+  if ((windToDraw.value && !windSteps.value) || (pressureToDraw.value && !pressureSteps.value) || areasLoading.value) return null;
+  const areas = runAreas.value ? shapesAt(runAreas.value, at)?.url : null;
+  return [textureUrlAt(at), windUrlAt(at), pressureUrlAt(at), areas].filter((url): url is string => !!url);
+}
+
+/** What is on the map, but for the step. */
+const subject = computed(() =>
+  JSON.stringify([
+    source.value && layerKey(source.value),
+    selectedRun.value,
+    !!windToDraw.value,
+    !!pressureToDraw.value,
+    areasListing.value,
+  ]),
+);
 
 const areaLevels = computed(() =>
   areaSet.value ? levelsOf(runAreas.value ?? [], areasShown.value, state.areas.off[setKey(areaSet.value)]) : [],
@@ -906,11 +933,6 @@ function openMoment(selection: Selection, reference: string | null, at: string |
   else state.selection = selection;
 }
 
-/** Playback's next step: on through the run, and from its end back to now (`playNext`). */
-function advance() {
-  state.step = playNext(times.value, state.step, new Date());
-}
-
 function setStep(index: number) {
   if (index >= 0 && index < times.value.length) state.step = index;
 }
@@ -983,7 +1005,8 @@ export function useViewer() {
     pickQuantity,
     pickSource,
     pickRun,
-    advance,
+    addressesAt,
+    subject,
     setStep,
     setPlaying,
     setWind,

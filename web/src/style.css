@@ -1749,6 +1749,18 @@ button {
   transition: width 200ms ease;
 }
 
+/* Loaded and ready to play, past the fill. */
+.strip__loaded {
+  position: absolute;
+  top: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.strip__waiting {
+  animation: fv-spin 0.8s linear infinite;
+}
+
 /* In the hand, the fill keeps up with it exactly. */
 .strip__fill--held {
   transition: none;
@@ -2523,6 +2535,7 @@ button {
 }
 
 .app--phone .strip__progress::before,
+.app--phone .strip__loaded,
 .app--phone .strip__fill {
   top: auto;
   bottom: 0;

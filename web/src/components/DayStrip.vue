@@ -13,8 +13,9 @@
  *
  * Playback advances only once the current frame is drawn — both of its
  * textures, the raster and the wind — so a slow one stretches the frame rather
- * than skipping it, and the wind never lags the colours. Textures load lazily
- * per step.
+ * than skipping it, and the wind never lags the colours. It loads ahead
+ * (`state/playback.ts`): a paler band past the fill says how far, and the play
+ * button turns while playback is held for more.
  *
  * The past is shaded up to the start of the current hour, and a line marks
  * now itself (`state/now.ts`); both follow the clock. Past steps stay
@@ -28,7 +29,7 @@
  * Before its runs land — on load, and on every model switch — it stands as a
  * skeleton at its final size, so the bar never changes shape underneath it.
  */
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, LoaderCircle, Pause, Play } from "lucide-vue-next";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import {
   cellOf,
@@ -59,13 +60,17 @@ const bar = props.bar ?? viewerTimeBar();
 const cells = computed(() => dayCells(bar.times.value, viewer.zone.value));
 const current = computed(() => cellOf(cells.value, bar.step.value));
 
-/** The playhead's position across the whole run, 0 to 1. */
-const playhead = computed(() => {
-  const cell = current.value;
-  if (!cell || cells.value.length === 0) return 0;
-  const index = cells.value.indexOf(cell);
-  return (index + progressWithin(bar.times.value, bar.step.value, viewer.zone.value)) / cells.value.length;
-});
+/** A step's position across the whole run, 0 to 1. */
+function placeOf(step: number): number {
+  const cell = cellOf(cells.value, step);
+  if (!cell) return 0;
+  return (cells.value.indexOf(cell) + progressWithin(bar.times.value, step, viewer.zone.value)) / cells.value.length;
+}
+
+const playhead = computed(() => placeOf(bar.step.value));
+
+/** What is loaded ahead of the playhead, as places across the run. */
+const loaded = computed(() => bar.loaded.value.map(([from, to]) => ({ from: placeOf(from), to: placeOf(to) })));
 
 /** Where the past ends and now stands across the run, 0 to 1. */
 const clock = computed(() => nowFractions(cells.value, viewer.now.value, viewer.zone.value));
@@ -297,14 +302,14 @@ function scheduleNext() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    if (bar.playing.value && props.frameReady) bar.advance();
+    if (bar.moving.value && props.frameReady) bar.advance();
   }, FRAME_MS);
 }
 
 watch(
-  () => [bar.playing.value, props.frameReady, bar.step.value] as const,
-  ([playing, ready]) => {
-    if (playing && ready) scheduleNext();
+  () => [bar.moving.value, props.frameReady, bar.step.value] as const,
+  ([moving, ready]) => {
+    if (moving && ready) scheduleNext();
     else if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -342,9 +347,12 @@ onBeforeUnmount(() => {
           type="button"
           class="strip__play"
           :aria-label="bar.playing.value ? 'Pause' : 'Play'"
+          :aria-busy="bar.waiting.value"
+          :title="bar.waiting.value ? 'Loading the next steps' : undefined"
           @click="bar.setPlaying(!bar.playing.value)"
         >
-          <Pause v-if="bar.playing.value" :size="14" aria-hidden="true" />
+          <LoaderCircle v-if="bar.waiting.value" class="strip__waiting" :size="16" aria-hidden="true" />
+          <Pause v-else-if="bar.playing.value" :size="14" aria-hidden="true" />
           <Play v-else :size="14" aria-hidden="true" />
         </button>
         <button
@@ -408,6 +416,12 @@ onBeforeUnmount(() => {
             ></div>
             <div class="strip__progress" aria-hidden="true">
               <div
+                v-for="(band, i) in loaded"
+                :key="i"
+                class="strip__loaded"
+                :style="{ left: `${band.from * 100}%`, width: `${(band.to - band.from) * 100}%` }"
+              ></div>
+              <div
                 class="strip__fill"
                 :class="{ 'strip__fill--held': dragging }"
                 :style="{ width: `${playhead * 100}%` }"
@@ -433,9 +447,11 @@ onBeforeUnmount(() => {
           class="strip__toggle"
           :class="{ 'strip__toggle--playing': bar.playing.value }"
           :aria-label="bar.playing.value ? 'Pause' : 'Play'"
+          :aria-busy="bar.waiting.value"
           @click="bar.setPlaying(!bar.playing.value)"
         >
-          <Pause v-if="bar.playing.value" :size="20" fill="currentColor" aria-hidden="true" />
+          <LoaderCircle v-if="bar.waiting.value" class="strip__waiting" :size="20" aria-hidden="true" />
+          <Pause v-else-if="bar.playing.value" :size="20" fill="currentColor" aria-hidden="true" />
           <Play v-else :size="20" fill="currentColor" aria-hidden="true" />
         </button>
         <div class="strip__step" :aria-live="dragging || bar.playing.value ? 'off' : 'polite'">

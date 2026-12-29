@@ -70,7 +70,6 @@ import { type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from
 import "maplibre-gl/dist/maplibre-gl.css";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 import { ContourLayer, HighLowLayer, ImageInterpolation, ImageType, ParticleLayer, RasterLayer } from "weatherlayers-gl";
-import { loadShapes } from "../api/client";
 import type { PressureOverlay, ViewerConfig } from "../api/types";
 import type { Frame } from "../state/drawn";
 import { delayed } from "../ui/delayed";
@@ -92,7 +91,8 @@ import { hovers, readout } from "../map/readout";
 import { readScalar } from "../map/sample";
 import { applyBasemap, VALUED_PLACES } from "../map/live";
 import { spokenFor } from "../map/symbols";
-import { loadTexture, type Texture } from "../map/texture";
+import { loader } from "../map/loader";
+import type { Texture } from "../map/texture";
 import { FIT_DURATION_MS, FIT_MAX_ZOOM, Framer, fitPadding, panIntoView, type Extent } from "../map/framing";
 import { serveWeatherIcons } from "../map/weatherIcons";
 import { openingOptions, resetMove } from "../map/openingView";
@@ -337,13 +337,15 @@ function repaint() {
  * A later step supersedes an earlier load in flight: the URL is compared after
  * the await, and a stale answer — or a stale failure — is dropped rather than
  * drawn. An empty URL clears the slot, which is how the wind toggle and a
- * model without a wind binding both take the particles off the map.
+ * model without a wind binding both take the particles off the map. `owner`
+ * names the slot to the loader, which drops a load the slot no longer wants.
  */
-function follow<Shows>(url: ComputedRef<string | null>, into: Slot<Shows>, shows: () => Shows | null = () => null) {
+function follow<Shows>(owner: string, url: ComputedRef<string | null>, into: Slot<Shows>, shows: () => Shows | null = () => null) {
   watch(
     url,
     async (next) => {
       if (!next) {
+        loader.release(owner);
         into.texture.value = null;
         into.shows.value = null;
         into.error.value = null;
@@ -353,7 +355,7 @@ function follow<Shows>(url: ComputedRef<string | null>, into: Slot<Shows>, shows
       }
       into.pending.value = true;
       try {
-        const loaded = await loadTexture(next);
+        const loaded = await loader.texture(owner, next);
         if (url.value !== next) return;
         into.texture.value = loaded;
         // Read on landing: the URL is unchanged, so the selection still names
@@ -373,11 +375,11 @@ function follow<Shows>(url: ComputedRef<string | null>, into: Slot<Shows>, shows
 
 const selectedScalar = viewer.selectedScalar;
 
-follow(viewer.textureUrl, raster, () =>
+follow("raster", viewer.textureUrl, raster, () =>
   selectedScalar.value ? { of: selectedScalar.value, parameter: viewer.parameter.value } : null,
 );
-follow(viewer.windTextureUrl, wind);
-follow(viewer.pressureTextureUrl, pressure, () => viewer.pressureToDraw.value);
+follow("wind", viewer.windTextureUrl, wind);
+follow("pressure", viewer.pressureTextureUrl, pressure, () => viewer.pressureToDraw.value);
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
@@ -415,9 +417,10 @@ watch(
       drawAreas();
     }
     areasPending.value = !!next && next !== areasFrom;
+    if (!next) loader.release("areas");
     if (!next || !areasPending.value) return;
     try {
-      const loaded = await loadShapes(next);
+      const loaded = await loader.json<GeoJSON.FeatureCollection>("areas", next);
       if (viewer.areasUrl.value !== next) return;
       areas.value = {
         ...loaded,
@@ -872,6 +875,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  for (const owner of ["raster", "wind", "pressure", "areas"]) loader.release(owner);
   creditWatch?.disconnect();
   if (map) keepView(viewOf(map));
   attachMap(null);
