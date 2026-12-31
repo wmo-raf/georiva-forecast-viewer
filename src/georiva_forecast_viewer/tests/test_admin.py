@@ -6,15 +6,20 @@ without being explained. A row created here belongs to the organisation the
 admin is served for, never to one the operator picked.
 """
 
+import json
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
-from georiva.organisations.testing import dial_org, join_org
-from georiva_forecast_viewer.models import ForecastSource, Quantity
+from georiva.organisations.testing import DEFAULT_TEST_ORG_SLUG, dial_org, join_org, make_organisation
+from georiva_forecast_viewer.models import ForecastSource, ForecastViewerSettings, Quantity
 
 from .factories import (
     areas_made_from,
+    bind,
+    give_unit,
     make_area_set,
     make_areas,
     make_collection,
@@ -98,6 +103,22 @@ class QuantityAdminTests(TestCase):
         )
         self.assertTrue(Quantity.objects.get(slug="tp").total_since_run_start)
 
+    def test_a_vector_is_never_a_total_since_the_run_start(self):
+        """The box is out of sight for a vector, so a tick left in it is dropped."""
+        response = self.client.post(
+            reverse(f"{QUANTITY}:add"),
+            {
+                "slug": "wind10",
+                "name": "Wind",
+                "kind": "vector",
+                "decimals": "0",
+                "order": "0",
+                "total_since_run_start": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Quantity.objects.get(slug="wind10").total_since_run_start)
+
     def test_the_form_offers_no_organisation_choice(self):
         response = self.client.get(reverse(f"{QUANTITY}:add"))
         self.assertEqual(response.status_code, 200)
@@ -128,56 +149,118 @@ class SourceAdminTests(TestCase):
             form = form.formsets[prefix].empty_form
         return [value.value for value, _label in form.fields[field].choices if value]
 
-    def test_a_source_is_created_with_its_bindings_in_one_post(self):
-        t2m = self.collection.variables.get(slug="t2m")
-        response = self.client.post(
+    def edit_url(self, source):
+        return reverse(f"{SOURCE}:edit", args=[source.pk])
+
+    def add(self, **fields):
+        return self.client.post(
             reverse(f"{SOURCE}:add"),
-            {
-                "collection": str(self.collection.pk),
-                "slug": "ifs",
-                "name": "ECMWF IFS",
-                "order": "0",
-                **bindings_payload({"quantity": self.temperature, "variable": t2m}),
-            },
+            {"collection": str(self.collection.pk), "slug": "ifs", "name": "ECMWF IFS", "order": "0", **fields},
         )
-        if response.status_code == 200:
-            self.fail(f"form did not save: {response.context['form'].errors}")
-        source = ForecastSource.objects.get(slug="ifs")
+
+    def save(self, source, *rows, **fields):
+        return self.client.post(
+            self.edit_url(source),
+            {"slug": source.slug, "name": source.name, "order": "0", **bindings_payload(*rows), **fields},
+        )
+
+    def bound(self, source):
         [binding] = source.bindings.all()
+        return binding
+
+    def test_a_new_source_is_asked_for_alone_and_opens_on_its_own_page(self):
+        form = self.client.get(reverse(f"{SOURCE}:add")).context["form"]
+        self.assertEqual(set(form.fields), {"collection", "name", "descriptor", "slug", "order"})
+        self.assertFalse(form.formsets)
+
+        response = self.add()
+
+        source = ForecastSource.objects.get(slug="ifs")
+        self.assertRedirects(response, self.edit_url(source))
+
+    def test_bindings_are_saved_on_the_sources_own_page(self):
+        t2m = self.collection.variables.get(slug="t2m")
+        source = make_source(self.collection)
+        response = self.save(source, {"quantity": self.temperature, "variable": t2m})
+        if response.status_code == 200:
+            self.fail(f"form did not save: {response.context['form'].formsets['bindings'].errors}")
+        binding = self.bound(source)
         self.assertEqual((binding.quantity, binding.variable), (self.temperature, t2m))
 
     def test_a_malformed_binding_is_refused_on_its_row(self):
-        response = self.client.post(
-            reverse(f"{SOURCE}:add"),
-            {
-                "collection": str(self.collection.pk),
-                "slug": "ifs",
-                "name": "ECMWF IFS",
-                "order": "0",
-                **bindings_payload({"quantity": self.temperature}),
-            },
-        )
+        source = make_source(self.collection)
+        response = self.save(source, {"quantity": self.temperature})
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(ForecastSource.objects.exists())
-        row_errors = response.context["form"].formsets["bindings"].errors[0]
-        self.assertIn("variable", row_errors)
-
-    def test_a_variable_from_another_collection_is_refused_on_a_new_source(self):
-        """The parent is unsaved when its rows validate, which must not switch the rule off."""
-        other = make_collection("wrf-3km", variables=("t2",))
-        response = self.client.post(
-            reverse(f"{SOURCE}:add"),
-            {
-                "collection": str(self.collection.pk),
-                "slug": "ifs",
-                "name": "ECMWF IFS",
-                "order": "0",
-                **bindings_payload({"quantity": self.temperature, "variable": other.variables.get(slug="t2")}),
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(ForecastSource.objects.exists())
+        self.assertFalse(source.bindings.exists())
         self.assertIn("variable", response.context["form"].formsets["bindings"].errors[0])
+
+    def test_a_variable_from_another_collection_is_refused(self):
+        other = make_collection("wrf-3km", variables=("t2",))
+        source = make_source(self.collection)
+        response = self.save(source, {"quantity": self.temperature, "variable": other.variables.get(slug="t2")})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(source.bindings.exists())
+        self.assertIn("variable", response.context["form"].formsets["bindings"].errors[0])
+
+    def test_the_collection_is_fixed_once_the_source_is_made(self):
+        other = make_collection("wrf-3km", variables=("t2",))
+        source = make_source(self.collection)
+        response = self.client.get(self.edit_url(source))
+        self.assertNotIn("collection", response.context["form"].fields)
+        self.assertContains(response, "Cannot be changed.")
+
+        self.assertEqual(self.save(source, collection=str(other.pk)).status_code, 302)
+
+        source.refresh_from_db()
+        self.assertEqual(source.collection, self.collection)
+
+    def test_a_variable_is_named_without_its_collection_and_with_its_unit(self):
+        variable = give_unit(self.collection, "t2m", "K")
+        variable.name = "2 m temperature"
+        variable.save(update_fields=["name"])
+        form = self.client.get(self.edit_url(make_source(self.collection))).context["form"]
+        labels = [label for _value, label in form.formsets["bindings"].empty_form.fields["variable"].choices]
+        self.assertIn("2 m temperature · t2m (K)", labels)
+        self.assertIn("10u (1)", labels)
+
+    def test_each_variable_field_shows_for_its_own_kind_of_quantity(self):
+        """In a row there is and in the one the add button clones, whose prefix Wagtail renumbers."""
+        wind = make_quantity("wind10", kind=Quantity.Kind.VECTOR)
+        source = make_source(self.collection)
+        bind(source, self.temperature, "t2m")
+        html = self.client.get(self.edit_url(source)).content.decode()
+        for prefix in ("bindings-0", "bindings-__prefix__"):
+            for quantity, times in ((self.temperature, 1), (wind, 2)):
+                rule = escape(json.dumps({f"{prefix}-quantity": [str(quantity.pk)]}))
+                self.assertEqual(html.count(f'data-w-rules="{rule}"'), times, rule)
+
+    def test_what_a_vector_does_not_use_is_cleared_when_its_row_is_saved(self):
+        wind = make_quantity("wind10", kind=Quantity.Kind.VECTOR)
+        source = make_source(self.collection)
+        t2m, u, v = (self.collection.variables.get(slug=slug) for slug in ("t2m", "10u", "10v"))
+        response = self.save(source, {"quantity": wind, "variable": t2m, "u_variable": u, "v_variable": v})
+        self.assertEqual(response.status_code, 302)
+        binding = self.bound(source)
+        self.assertEqual((binding.variable, binding.u_variable, binding.v_variable), (None, u, v))
+
+    def test_a_fault_in_a_field_a_scalar_does_not_use_does_not_stop_the_save(self):
+        elsewhere = make_collection("wrf-3km", variables=("u10",)).variables.get()
+        source = make_source(self.collection)
+        t2m = self.collection.variables.get(slug="t2m")
+        response = self.save(source, {"quantity": self.temperature, "variable": t2m, "u_variable": elsewhere})
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(self.bound(source).u_variable)
+
+    def test_the_weather_model_field_says_which_collection_to_look_for(self):
+        response = self.client.get(self.edit_url(make_source(self.collection)))
+        self.assertContains(response, 'data-catalog="models" data-collection="ecmwf-ifs"')
+        self.assertContains(response, "forecast_model_input.js")
+
+    def test_a_weather_model_nobody_lists_can_be_typed(self):
+        source = make_source(self.collection)
+        self.assertEqual(self.save(source, symbols_model="not-published-yet").status_code, 302)
+        source.refresh_from_db()
+        self.assertEqual(source.symbols_model, "not-published-yet")
 
     def test_a_saved_source_offers_only_its_own_collections_variables(self):
         make_collection("wrf-3km", variables=("t2",))
@@ -195,6 +278,7 @@ class SourceAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._offered(response, "collection"), [self.collection.pk])
         self.assertNotIn(theirs.pk, self._offered(response, "collection"))
+        response = self.client.get(self.edit_url(make_source(self.collection)))
         self.assertEqual(self._offered(response, "quantity", prefix="bindings"), [self.temperature.pk])
         self.assertNotIn(their_quantity.pk, self._offered(response, "quantity", prefix="bindings"))
 
@@ -253,10 +337,6 @@ class AreaSetAdminTests(TestCase):
         choices = form.formsets["area_sets"].empty_form.fields["variable"].choices
         self.assertEqual([str(label) for value, label in choices if value], ["rain-areas › areas"])
 
-    def test_a_new_source_offers_none(self):
-        form = self.client.get(reverse(f"{SOURCE}:add")).context["form"]
-        self.assertFalse(form.formsets["area_sets"].empty_form.fields["variable"].queryset.exists())
-
     def test_an_area_set_is_saved_with_its_name(self):
         with areas_made_from({self.areas: self.tp}):
             response = self.post(("24 h rain", self.areas))
@@ -300,3 +380,35 @@ class SettingsAdminTests(TestCase):
         form = self.client.get(url, follow=True).context["form"]
 
         self.assertEqual(list(form.fields["pressure_quantity"].queryset), [mslp])
+
+    def _post(self, **changes):
+        url = reverse("wagtailsettings:edit", args=["georiva_forecast_viewer", "forecastviewersettings"])
+        response = self.client.get(url, follow=True)
+        form = response.context["form"]
+        payload = {name: form[name].value() for name in form.fields}
+        payload = {name: value for name, value in payload.items() if value is not None and value is not False}
+        return self.client.post(response.redirect_chain[-1][0] if response.redirect_chain else url, payload | changes)
+
+    def test_the_isobar_interval_shows_once_a_pressure_quantity_is_chosen(self):
+        mslp = make_quantity("mslp")
+        url = reverse("wagtailsettings:edit", args=["georiva_forecast_viewer", "forecastviewersettings"])
+        rule = escape(json.dumps({"pressure_quantity": [str(mslp.pk)]}))
+        self.assertContains(self.client.get(url, follow=True), f'data-w-rules="{rule}"')
+
+    def test_an_interval_out_of_sight_keeps_what_it_held(self):
+        settings = ForecastViewerSettings.for_site(make_organisation(DEFAULT_TEST_ORG_SLUG).site)
+        settings.isobar_interval_hpa = 2
+        settings.save()
+
+        response = self._post(pressure_quantity="", isobar_interval_hpa="nonsense")
+
+        if response.status_code == 200:
+            self.fail(f"form did not save: {response.context['form'].errors}")
+        settings.refresh_from_db()
+        self.assertEqual(settings.isobar_interval_hpa, 2)
+
+    def test_an_interval_in_sight_is_still_checked(self):
+        mslp = make_quantity("mslp")
+        response = self._post(pressure_quantity=str(mslp.pk), isobar_interval_hpa="0")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("isobar_interval_hpa", response.context["form"].errors)
