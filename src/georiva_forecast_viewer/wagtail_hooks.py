@@ -33,9 +33,11 @@ from georiva.organisations.access import require_active_org
 from georiva.organisations.scoping import OrgScopedViewSetMixin
 
 from .areas import sources_of_areas
-from .forms import ForecastSourceForm
+from .forms import KIND_OF_FIELD, BindingForm, ForecastSourceForm, QuantityForm
 from .icons import ICON_CHOICES
 from .models import VARIABLE_FIELDS, ForecastSource, ForecastViewerSettings, Quantity
+from .panels import WATCHES, InlineFormPanel, ShownWhen, shows_when
+from .widgets import ForecastModelInput
 
 
 class QuantityCreateView(CreateView):
@@ -52,54 +54,76 @@ class QuantityViewSet(OrgScopedViewSetMixin, SnippetViewSet):
     menu_label = "Quantities"
     list_display = ["name", "slug", "kind", "order"]
     add_view_class = QuantityCreateView
-    panels = [
-        FieldPanel("name"),
-        FieldPanel("slug"),
-        FieldPanel("kind"),
-        # A dropdown over the curated set; the list is the widget's, not the
-        # field's, so a new glyph in icons.json needs no migration.
-        FieldPanel("icon", widget=forms.Select(choices=ICON_CHOICES)),
-        FieldPanel("decimals"),
-        FieldPanel("total_since_run_start"),
-        FieldPanel("order"),
-    ]
+    edit_handler = ObjectList(
+        [
+            FieldPanel("name"),
+            FieldPanel("slug"),
+            FieldPanel("kind"),
+            # A dropdown over the curated set; the list is the widget's, not the
+            # field's, so a new glyph in icons.json needs no migration.
+            FieldPanel("icon", widget=forms.Select(choices=ICON_CHOICES)),
+            FieldPanel("decimals"),
+            FieldPanel("total_since_run_start", attrs=shows_when("kind", [Quantity.Kind.SCALAR.value])),
+            FieldPanel("order"),
+        ],
+        attrs=WATCHES,
+        base_form_class=QuantityForm,
+    )
 
 
 class ForecastSourceEditView(EditView):
-    """Offers each binding row only the source's own variables.
+    """Offers each binding row only the source's own variables, and only the fields its quantity needs.
 
     The hint half of the same-collection rule; the refusal is
-    :meth:`QuantityBinding.clean` on a saved source and
-    :class:`ForecastSourceForm` on the add form, where the collection is not
-    known until the form is posted. Every row is narrowed, present and future:
+    :meth:`QuantityBinding.clean`. Every row is narrowed, present and future:
     the formset's form *class* is what the "add another" button clones.
     """
 
     def get_form(self, *args, **kwargs):
         form = super().get_form(*args, **kwargs)
-        own = self.object.collection.variables.all()
-        formset = form.formsets["bindings"]
-        for row in formset.forms:
-            _offer_only(row, own)
-        formset.form = type(formset.form.__name__, (formset.form,), {})
-        for field in VARIABLE_FIELDS:
-            formset.form.base_fields[field] = formset.form.base_fields[field].__class__(queryset=own, required=False)
+        collection = self.object.collection
+        form.fields["symbols_model"].widget.collection = collection
+        _offer_variables(form, collection.variables.select_related("unit").order_by(*Variable.display_order()))
         # The areas made from this collection, and those already chosen: areas
         # whose files have all aged out are not made again until the next run.
         chosen = self.object.area_sets.values("variable")
-        _offer_areas(
-            form, Variable.objects.filter(Q(pk__in=sources_of_areas(self.object.collection)) | Q(pk__in=chosen))
-        )
+        _offer_areas(form, Variable.objects.filter(Q(pk__in=sources_of_areas(collection)) | Q(pk__in=chosen)))
         return form
 
 
 class ForecastSourceCreateView(CreateView):
-    """Offers no areas: which there are depends on the collection, not chosen yet."""
+    """Asks for the source alone: which variables, areas and weather model fit depends on its collection."""
 
-    def get_form(self, *args, **kwargs):
-        form = super().get_form(*args, **kwargs)
-        _offer_areas(form, Variable.objects.none())
-        return form
+    def get_success_url(self):
+        """Straight to the source's page, where the rest is chosen from what the collection holds."""
+        return self.get_edit_url()
+
+    def get_success_message(self, instance):
+        return _("Source '%(source)s' created. Now bind its variables to quantities.") % {"source": instance}
+
+
+def _offer_variables(form, variables):
+    """Each binding row, present and future, offers ``variables``, and knows the kind of each quantity it offers."""
+    formset = form.formsets["bindings"]
+    formset.form = type(formset.form.__name__, (formset.form,), {})
+    # The class's own copy: the fields are shared with every other form of this class.
+    formset.form.base_fields = copy.deepcopy(formset.form.base_fields)
+    by_kind = {}
+    for pk, kind in formset.form.base_fields["quantity"].queryset.values_list("pk", "kind"):
+        by_kind.setdefault(kind, []).append(pk)
+    formset.form.quantities_by_kind = by_kind
+    for row in formset.forms:
+        row.quantities_by_kind = by_kind
+    for fields in [formset.form.base_fields, *(row.fields for row in formset.forms)]:
+        for name in VARIABLE_FIELDS:
+            fields[name].label_from_instance = _name_variable
+            fields[name].queryset = variables
+
+
+def _name_variable(variable):
+    """``2 m temperature · t2m (°C)``. The collection is left out: every one offered is from the source's own."""
+    name = variable.name if variable.name == variable.slug else f"{variable.name} · {variable.slug}"
+    return f"{name} ({variable.unit.symbol})" if variable.unit else name
 
 
 def _offer_areas(form, variables):
@@ -118,9 +142,15 @@ def _name_areas(variable):
     return f"{variable.collection.name} › {variable.name}"
 
 
-def _offer_only(row, variables):
-    for field in VARIABLE_FIELDS:
-        row.fields[field].queryset = variables
+def _binding_field(name):
+    """A row's variable field, shown while the quantity chosen is of the kind it is for."""
+    kind = KIND_OF_FIELD[name]
+    return ShownWhen(name, trigger="quantity", values=lambda form: form.quantities_by_kind.get(kind, []))
+
+
+#: What a source is, asked when it is made and changed afterwards.
+SOURCE_FIELDS = ("name", "descriptor", "slug", "order")
+SOURCE_HELP = "Which collection holds this model's runs, and what to call it in the viewer."
 
 
 class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
@@ -131,23 +161,27 @@ class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
     add_view_class = ForecastSourceCreateView
     edit_view_class = ForecastSourceEditView
     # An ``ObjectList`` rather than ``panels``, for the one thing only it can
-    # carry: the base form class, which holds the add form's same-collection rule.
+    # carry: the base form class, which holds the area sets' rules.
     edit_handler = ObjectList(
         [
             MultiFieldPanel(
                 [
-                    FieldPanel("collection"),
-                    FieldPanel("name"),
-                    FieldPanel("descriptor"),
-                    FieldPanel("slug"),
-                    FieldPanel("order"),
-                    FieldPanel("symbols_model"),
+                    # Fixed once made: every binding and area set below is of this collection.
+                    FieldPanel(
+                        "collection",
+                        read_only=True,
+                        help_text="Cannot be changed. To show another collection, add a source for it.",
+                    ),
+                    *(FieldPanel(name) for name in SOURCE_FIELDS),
+                    FieldPanel("symbols_model", widget=ForecastModelInput),
                 ],
                 heading="Source",
-                help_text="Which collection holds this model's runs, and what to call it in the viewer.",
+                help_text=SOURCE_HELP,
             ),
-            InlinePanel(
+            InlineFormPanel(
                 "bindings",
+                row_form_class=BindingForm,
+                attrs=WATCHES,
                 heading="Bindings",
                 label="Binding",
                 help_text=(
@@ -156,9 +190,7 @@ class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
                 ),
                 panels=[
                     FieldPanel("quantity"),
-                    FieldPanel("variable"),
-                    FieldPanel("u_variable"),
-                    FieldPanel("v_variable"),
+                    *(_binding_field(name) for name in VARIABLE_FIELDS),
                 ],
             ),
             InlinePanel(
@@ -167,14 +199,27 @@ class ForecastSourceViewSet(OrgScopedViewSetMixin, SnippetViewSet):
                 label="Area set",
                 help_text=(
                     "Areas above or below thresholds, made from this source by a derived product. Users switch "
-                    "them on under Overlays, over the quantity they were made from. Save a new source "
-                    "before choosing its areas. Areas in a private collection show only to those who may see it."
+                    "them on under Overlays, over the quantity they were made from. Areas in a private "
+                    "collection show only to those who may see it."
                 ),
                 panels=[FieldPanel("name"), FieldPanel("variable")],
             ),
         ],
         base_form_class=ForecastSourceForm,
     )
+    add_handler = ObjectList(
+        [
+            MultiFieldPanel(
+                [FieldPanel("collection"), *(FieldPanel(name) for name in SOURCE_FIELDS)],
+                heading="Source",
+                help_text=f"{SOURCE_HELP} Its variables, areas and weather symbols are chosen next.",
+            )
+        ]
+    )
+
+    def get_add_view_kwargs(self, **kwargs):
+        panel = self.add_handler.bind_to_model(self.model)
+        return super().get_add_view_kwargs(**{"panel": panel, "form_class": panel.get_form_class(), **kwargs})
 
 
 class ForecastViewerGroup(SnippetViewSetGroup):

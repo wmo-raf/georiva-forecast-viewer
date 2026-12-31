@@ -1,4 +1,6 @@
-"""The settings page's country chooser: a checkbox list with a filter box.
+"""Two admin widgets: the settings page's country chooser, and a source's weather model.
+
+The country chooser is a checkbox list with a filter box.
 
 About two hundred and fifty countries is too many for a plain multiple select,
 which needs a modifier key to choose a second one and shows nothing of what is
@@ -32,4 +34,33 @@ class CountryPicker(forms.CheckboxSelectMultiple):
             "</div>"
             "</div>",
             listing,
+        )
+
+
+class ForecastModelInput(forms.TextInput):
+    """A forecast model's name, with the models being served offered under it.
+
+    The browser asks ``/api/forecast/``, the public list, which the viewer's
+    map reads its symbols beside: this plugin imports nothing of the one that
+    serves it. Where nothing answers this is a plain text box, and a name not
+    on the list can always be typed, such as a model not yet published.
+    """
+
+    class Media:
+        js = ["georiva_forecast_viewer/admin/forecast_model_input.js"]
+        css = {"all": ["georiva_forecast_viewer/admin/forecast_model_input.css"]}
+
+    #: The source's own collection, whose model is offered first.
+    collection = None
+
+    def render(self, name, value, attrs=None, renderer=None):
+        box = super().render(name, value, attrs, renderer)
+        collection = self.collection
+        return format_html(
+            '<div data-forecast-model-input data-catalog="{}" data-collection="{}">{}'
+            '<ul class="forecast-models" aria-label="Forecast models being served" data-forecast-models hidden></ul>'
+            "</div>",
+            collection.catalog.slug if collection else "",
+            collection.slug if collection else "",
+            box,
         )

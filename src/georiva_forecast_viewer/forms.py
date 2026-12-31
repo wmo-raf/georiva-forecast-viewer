@@ -1,12 +1,11 @@
-"""The source form: the rules a row cannot check on its own.
+"""The operator's forms: what a field out of sight is worth, and an area set's rules.
 
-A binding row validates as a bare instance with no parent attached, so on the
-add form :meth:`QuantityBinding.clean` cannot see which collection the source
-is about to have. The form holds both halves — the posted collection and the
-posted rows — so the same-collection rule is restated here and lands on the
-row's field, in the model's own words.
+The pages show only the fields that apply (:mod:`~.panels`), and hiding a field
+does not empty it. So the forms do, on save and not before: a scalar's u and v,
+a vector's single variable, a vector's run total. Otherwise a save would be
+refused over a field nobody can see.
 
-An area set's rules need the posted bindings too: areas are offered over the
+An area set's rules need the posted bindings: areas are offered over the
 quantity bound to the variable they were made from, so without that binding
 they would be saved and never shown.
 """
@@ -14,7 +13,7 @@ they would be saved and never shown.
 from wagtail.admin.forms import WagtailAdminModelForm
 
 from .areas import sources_of_areas
-from .models import FOREIGN_VARIABLE, VARIABLE_FIELDS
+from .models import VARIABLE_FIELDS, Quantity
 
 #: The two refusals of an area set.
 FOREIGN_AREAS = "Choose areas made from this source's collection."
@@ -28,21 +27,49 @@ def _posted(formset):
     return [row for row in formset.forms if row.is_valid() and row.cleaned_data and not row.cleaned_data.get("DELETE")]
 
 
-class ForecastSourceForm(WagtailAdminModelForm):
-    def is_valid(self):
-        valid = super().is_valid()
-        collection = self.cleaned_data.get("collection") if hasattr(self, "cleaned_data") else None
-        if collection is None:
-            return valid
-        for row in self.formsets["bindings"].forms:
-            if not row.is_valid() or row.cleaned_data.get("DELETE"):
-                continue
+def _set_aside(form, field, value):
+    """Give a field out of sight ``value``, whatever was posted, and forget what was wrong with it."""
+    form.cleaned_data[field] = value
+    form.errors.pop(field, None)
+
+
+class QuantityForm(WagtailAdminModelForm):
+    def clean(self):
+        cleaned = super().clean()
+        if self.cleaned_data.get("kind") == Quantity.Kind.VECTOR:
+            _set_aside(self, "total_since_run_start", False)
+        return cleaned
+
+
+class BindingForm(WagtailAdminModelForm):
+    """One binding row: a quantity, and the variables its kind asks for."""
+
+    #: ``{kind: [quantity pk, ...]}``, for the rules showing each variable field. Set by the edit view.
+    quantities_by_kind = {}
+
+    def clean(self):
+        cleaned = super().clean()
+        quantity = self.cleaned_data.get("quantity")
+        if quantity is not None:
             for field in VARIABLE_FIELDS:
-                chosen = row.cleaned_data.get(field)
-                if chosen is not None and chosen.collection_id != collection.pk:
-                    row.add_error(field, FOREIGN_VARIABLE)
-                    valid = False
-        return self._area_sets_are_valid(collection) and valid
+                if KIND_OF_FIELD[field] != quantity.kind:
+                    _set_aside(self, field, None)
+        return cleaned
+
+
+#: The kind of quantity each variable field is for.
+KIND_OF_FIELD = {
+    "variable": Quantity.Kind.SCALAR,
+    "u_variable": Quantity.Kind.VECTOR,
+    "v_variable": Quantity.Kind.VECTOR,
+}
+
+
+class ForecastSourceForm(WagtailAdminModelForm):
+    """The form of a saved source. A new one has no rows yet, so nothing here to check."""
+
+    def is_valid(self):
+        return super().is_valid() and self._area_sets_are_valid(self.instance.collection)
 
     def _area_sets_are_valid(self, collection):
         rows = _posted(self.formsets["area_sets"])
@@ -55,7 +82,7 @@ class ForecastSourceForm(WagtailAdminModelForm):
             source_variable = made_from.get(row.cleaned_data["variable"].pk)
             if source_variable is None:
                 # Areas chosen earlier whose files have all aged out are kept, not refused.
-                if not row.instance.pk or "variable" in row.changed_data or "collection" in self.changed_data:
+                if not row.instance.pk or "variable" in row.changed_data:
                     row.add_error("variable", FOREIGN_AREAS)
                     valid = False
             elif source_variable not in bound:

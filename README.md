@@ -41,9 +41,13 @@ GeoRiva's process and talks to it over public HTTP routes only.
   then compared from one start time ([`docs/comparison-mode.md`](docs/comparison-mode.md)).
 - **Source** — one model the viewer can show: one collection, with a name, a
   short descriptor ("9 km") and an order. Owned through its collection.
+  The collection is chosen first and is fixed once the source is made; everything
+  below is then chosen from what it holds.
   Optionally a **weather symbols model**: the slug of a `georiva-publisher-forti`
   model whose town forecasts (`/api/forecast/<model>/places/`) the Weather layer
-  draws.
+  draws. The page offers the models in the public list, `/api/forecast/`, the one
+  made from this source's collection first and marked; nothing is filled in
+  unasked, and any name can be typed.
 - **Binding** — which of a source's variables *is* a quantity. IFS `t2m` and
   WRF `t2` are one quantity through two bindings; IFS `10u`/`10v` and WRF
   `u10`/`v10` are one wind.
@@ -159,8 +163,9 @@ admin page fails, and so does the catalogue once a set exists.
 `sources` — the visible sources with a symbols model, in source order, each
 with `slug`, `name`, `descriptor`, `catalog`, `collection` and `symbols_model`.
 `symbols_model` is also on every source listing, blank when none is set. It is the
-operator's word, not discovered: Forti does not say which collection a model is
-published from, so the viewer is told.
+operator's word, not discovered: a blank one means no symbols for that source, so
+the admin page suggests a model and never sets one. A `georiva-publisher-forti` that
+does not say which collection each model is made from has its models offered unmarked.
 
 ## Development
 

@@ -38,6 +38,7 @@ from georiva.organisations.access import organisation_of
 
 from .icons import validate_icon
 from .opening import BOUNDS_FIELDS, OpeningView, boxed_countries, country_box
+from .panels import WATCHES, ShownWhen
 from .pressure import hpa_per_unit
 from .widgets import CountryPicker
 
@@ -342,6 +343,14 @@ class ForecastViewerSettingsForm(WagtailAdminModelForm):
         if not self.instance.opening_countries and home and country_box(home.code):
             self.initial["opening_countries"] = [home.code]
 
+    def clean(self):
+        """With no pressure quantity the interval is out of sight: it keeps what it held, and refuses nothing."""
+        cleaned = super().clean()
+        if self.cleaned_data.get("pressure_quantity") is None and "pressure_quantity" not in self.errors:
+            self.cleaned_data["isobar_interval_hpa"] = self.initial["isobar_interval_hpa"]
+            self.errors.pop("isobar_interval_hpa", None)
+        return cleaned
+
 
 #: The centre-and-zoom fields, shown when the map opens on a centre and zoom.
 POINT_FIELDS = ("default_longitude", "default_latitude", "default_zoom")
@@ -463,11 +472,20 @@ class ForecastViewerSettings(BaseSiteSetting):
             # Wagtail's own rules controller: each field below shows only for
             # the way it belongs to. Hidden fields are still posted, so their
             # values are kept.
-            attrs={"data-controller": "w-rules", "data-action": "change->w-rules#resolve"},
+            attrs=WATCHES,
         ),
         FieldPanel("shore_shadow"),
         MultiFieldPanel(
-            [FieldPanel("pressure_quantity"), FieldPanel("isobar_interval_hpa")], heading="Pressure overlay"
+            [
+                FieldPanel("pressure_quantity"),
+                ShownWhen(
+                    "isobar_interval_hpa",
+                    trigger="pressure_quantity",
+                    values=lambda form: form.fields["pressure_quantity"].queryset.values_list("pk", flat=True),
+                ),
+            ],
+            heading="Pressure overlay",
+            attrs=WATCHES,
         ),
         MultiFieldPanel(
             [FieldPanel("weather_label"), FieldPanel("weather_opens")],
