@@ -407,6 +407,33 @@ class SettingsAdminTests(TestCase):
         settings.refresh_from_db()
         self.assertEqual(settings.isobar_interval_hpa, 2)
 
+    def test_what_is_wrong_with_a_way_the_map_is_not_opened_stops_no_save(self):
+        """Its fields are out of sight, and what they held is kept."""
+        settings = ForecastViewerSettings.for_site(make_organisation(DEFAULT_TEST_ORG_SLUG).site)
+        settings.default_zoom, settings.opening_west = 5, 30
+        settings.save()
+
+        saved = [
+            self._post(opening_view="countries", opening_countries=["KE"], default_zoom="", opening_west="nonsense"),
+            self._post(opening_view="point", opening_countries=["ZZ"], opening_west="nonsense"),
+        ]
+
+        self.assertEqual([response.status_code for response in saved], [302, 302])
+        settings.refresh_from_db()
+        self.assertEqual((settings.default_zoom, settings.opening_west), (5, 30))
+        self.assertEqual([country.code for country in settings.opening_countries], ["KE"])
+
+    def test_the_chosen_ways_fields_are_still_checked(self):
+        for way, field, wrong in (
+            ("point", "default_zoom", ""),
+            ("countries", "opening_countries", ["ZZ"]),
+            ("bounds", "opening_west", "nonsense"),
+        ):
+            with self.subTest(way):
+                response = self._post(opening_view=way, **{field: wrong})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(field, response.context["form"].errors)
+
     def test_an_interval_in_sight_is_still_checked(self):
         mslp = make_quantity("mslp")
         response = self._post(pressure_quantity=str(mslp.pk), isobar_interval_hpa="0")

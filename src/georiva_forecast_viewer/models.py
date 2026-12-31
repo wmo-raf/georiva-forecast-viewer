@@ -344,8 +344,16 @@ class ForecastViewerSettingsForm(WagtailAdminModelForm):
             self.initial["opening_countries"] = [home.code]
 
     def clean(self):
-        """With no pressure quantity the interval is out of sight: it keeps what it held, and refuses nothing."""
+        """A field out of sight keeps what it held, and refuses nothing: its error would be out of sight too.
+
+        The interval is, with no pressure quantity; so are the fields of the ways the map is not opened.
+        """
         cleaned = super().clean()
+        way = self.cleaned_data.get("opening_view")
+        if way:
+            for field in (name for other, names in OPENING_FIELDS.items() if other != way for name in names):
+                if self.errors.pop(field, None):
+                    self.cleaned_data[field] = getattr(self.instance, field)
         if self.cleaned_data.get("pressure_quantity") is None and "pressure_quantity" not in self.errors:
             self.cleaned_data["isobar_interval_hpa"] = self.initial["isobar_interval_hpa"]
             self.errors.pop("isobar_interval_hpa", None)
@@ -354,6 +362,14 @@ class ForecastViewerSettingsForm(WagtailAdminModelForm):
 
 #: The centre-and-zoom fields, shown when the map opens on a centre and zoom.
 POINT_FIELDS = ("default_longitude", "default_latitude", "default_zoom")
+
+
+#: The fields each way of opening the map is given by.
+OPENING_FIELDS = {
+    OpeningView.POINT: POINT_FIELDS,
+    OpeningView.COUNTRIES: ("opening_countries",),
+    OpeningView.BOUNDS: BOUNDS_FIELDS,
+}
 
 
 def _shown_for(way, field):
